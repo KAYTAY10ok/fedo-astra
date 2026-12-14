@@ -1,0 +1,198 @@
+# Noctis — integration contracts
+
+This file is the single source of truth that every component follows. If code and this
+file disagree, fix one of them in the same commit.
+
+Noctis is a **Fedora Remix**: an ordinary Fedora 45 installation (DNF5, systemd, SELinux
+enforcing, Fedora kernel, Fedora signing keys) plus a payload of configuration, themes and
+tools. It is not a fork: `/etc/os-release`, `fedora-release` and Fedora repositories stay
+untouched, and `dnf system-upgrade` keeps working.
+
+## 1. Names and identity
+
+| Item | Value |
+| --- | --- |
+| Project / default display name | `Noctis` (user-changeable, see `branding.conf`) |
+| CLI | `/usr/bin/noctis` (name never changes when the display name changes) |
+| Python package | `/usr/lib/noctis/python/noctis/` (stdlib only) |
+| Root helper | `/usr/libexec/noctis/noctis-helper` (only via `pkexec`, polkit actions `org.noctis.*`) |
+| Read-only assets | `/usr/share/noctis/` |
+| System config | `/etc/noctis/` |
+| System state | `/var/lib/noctis/`, runtime `/run/noctis/` |
+| User config | `~/.config/noctis/` |
+| User generated files | `~/.config/noctis/generated/` (Noctis owns these; users never edit them) |
+| User state/cache | `~/.local/state/noctis/`, `~/.cache/noctis/` |
+
+`/etc/noctis/branding.conf` (shell-style `KEY=value`, also parsed by Python):
+
+```
+NAME="Noctis"
+TAGLINE="Fedora, after dark"
+LOGO_SVG=/usr/share/noctis/branding/noctis-mark.svg
+ACCENT="#d8d8d8"
+```
+
+`noctis brand set-name "X"` updates it and regenerates the consumers (GRUB menu title, Plymouth
+text, fastfetch, hyprlock greeting, login theme). Fedora's own identity files are never edited.
+
+## 2. File ownership — user edits are never overwritten
+
+* System files live under `/usr` (package-like, replaced on update) and `/etc/noctis` (config).
+* `~/.config/hypr/hyprland.conf` is created **once** from `/usr/share/noctis/skel`. It only
+  contains `source = ` lines:
+  1. `/usr/share/noctis/hypr/base/*.conf` (defaults, read-only)
+  2. `~/.config/noctis/generated/hypr/active-profile.conf` (written by `noctis profile apply`)
+  3. `~/.config/hypr/user.conf` (the user's own overrides, created empty, never touched again)
+* Same pattern for kitty (`include`), Quickshell (state JSON), btop, cava, fastfetch.
+* Every generator writes to a temporary file, validates it, then renames atomically; the
+  previous generation is kept in `~/.local/state/noctis/rollback/<timestamp>/` (last 10).
+* `noctis reset <component>` restores defaults by regenerating; it never deletes `user.conf`.
+
+## 3. CLI contract (`noctis`)
+
+All subcommands accept `--json` (machine output on stdout, one JSON document) and return
+exit code 0 on success, 1 on failure, 2 on usage error, 3 when an authorisation was refused.
+The Quickshell UI only talks to the system through this CLI (or Hyprland IPC for window
+state), so everything the UI can do is scriptable and testable.
+
+```
+noctis status                                  # summary used by bar indicators
+noctis profile list | current | apply <id> | rollback | new <id> --from <id> | delete <id>
+noctis profile export <id> <file.noctisprofile> | import <file>
+noctis security list | current | apply daily|secure-network|lockdown
+noctis net kill | restore | status             # emergency cut (all links + radios)
+noctis vpn list | up <name> | down | killswitch on|off | status
+noctis wallpaper set <path> [--monitor NAME] [--profile ID] | next | list | pause | resume | status
+noctis theme from-wallpaper [<path>] | set-scheme dark|light | set-accent <hex>
+noctis boot mode cinematic|performance | status
+noctis boot menu --timeout N --default fedora|windows|saved
+noctis brand set-name <name> | set-logo <svg>
+noctis module list | info <id> | install <id> | remove <id>
+noctis backup snapshot <desc> | list | restore-config <id> | external <target>
+noctis update check | apply | status
+noctis doctor                                  # security / privacy / health checks
+noctis config validate | reset <component>
+```
+
+Privileged actions are executed by `noctis-helper <verb> ...` through `pkexec`. The helper
+accepts a fixed allow-list of verbs and validates every argument; it never runs a shell.
+
+## 4. Graphics profiles
+
+* Built-in: `/usr/share/noctis/profiles/graphics/<id>.json`
+  ids: `cinematic` (default), `mono`, `freeform`, `dev`, `minimal-dark`, `minimal-light`,
+  `performance`.
+* User: `~/.config/noctis/profiles/<id>.json` (same schema, may `"extends": "<id>"`).
+* Active profile id: `~/.config/noctis/state.json` → `{"graphics_profile": "cinematic", ...}`.
+
+Schema (all keys optional except `id`, `name`, `schema`):
+
+```json
+{
+  "schema": 1,
+  "id": "cinematic",
+  "name": "Cinematic Cyberpunk",
+  "description": "...",
+  "extends": null,
+  "hyprland": {
+    "layout": "dwindle",
+    "gaps_in": 6, "gaps_out": 14, "border_size": 1,
+    "rounding": 8,
+    "active_opacity": 0.92, "inactive_opacity": 0.75, "fullscreen_opacity": 1.0,
+    "blur": {"enabled": true, "size": 7, "passes": 3, "noise": 0.02, "contrast": 1.0, "brightness": 0.9, "vibrancy": 0.15},
+    "shadow": {"enabled": true, "range": 18, "render_power": 3},
+    "animations": "cinematic",
+    "dim_inactive": false,
+    "float_by_default": false
+  },
+  "shell": {
+    "bar": {"enabled": true, "style": "floating", "position": "top", "autohide": false},
+    "dock": {"enabled": true, "autohide": true, "size": 48, "position": "bottom"},
+    "widgets": [{"id": "clock-big", "enabled": true, "monitor": "*", "x": 0.70, "y": 0.08, "w": 0.25, "h": 0.15, "config": {}}],
+    "animations": true,
+    "monitor_refresh_ms": 1000
+  },
+  "wallpaper": {"path": "/usr/share/noctis/wallpapers/noctis-nightfall.png", "fps_limit": 30, "pause_when_covered": true},
+  "theme": {"scheme": "dark", "palette": "mono", "accent": "#d8d8d8"},
+  "session": {"layout_preset": "fibonacci-terminals", "autostart": []}
+}
+```
+
+`animations` names map to files in `/usr/share/noctis/hypr/animations/<name>.conf`
+(`cinematic`, `smooth`, `snappy`, `minimal`, `off`).
+`noctis profile apply` renders `~/.config/noctis/generated/hypr/active-profile.conf`,
+validates it (`Hyprland --verify-config` on a temp tree), swaps it in, runs `hyprctl reload`
+(open windows are preserved), writes `~/.config/noctis/generated/shell/state.json` (the shell
+watches it), switches wallpaper/theme if they changed, and records a rollback point.
+The `performance` profile never touches security settings.
+
+## 5. Security profiles
+
+System-wide, independent from graphics profiles, applied by `noctis-helper` as root.
+Ids: `daily`, `secure-network`, `lockdown`. Definitions:
+`/usr/share/noctis/profiles/security/<id>.json`; current id in `/etc/noctis/security.conf`
+(`PROFILE=daily`); live state for indicators in `/run/noctis/security-state.json`
+(world-readable, written by the helper):
+
+```json
+{"profile": "daily", "selinux": "enforcing", "firewall": "running", "panic": false,
+ "vpn": {"active": false, "name": null, "killswitch": false},
+ "network_cut": false, "usbguard": "off", "updated": "2026-12-14T15:00:00Z"}
+```
+
+Leaving `lockdown` requires administrator authentication (polkit `auth_admin`). Entering any
+stricter mode and `noctis net kill` only require an active local session. `noctis net restore`
+works from a TTY too (no network needed), so the user cannot lock themselves out.
+
+## 6. Shell (Quickshell) ⇄ system
+
+* Config root: `/usr/share/noctis/shell/` (QML). Launched as `qs -p /usr/share/noctis/shell`
+  by the Hyprland session (`exec-once`), user overrides in `~/.config/noctis/shell/`.
+* Reads `~/.config/noctis/generated/shell/state.json` (profile-driven layout) and
+  `~/.config/noctis/generated/theme/colors.json` (palette, see §7) with file watching.
+* IPC targets (`qs ipc call <target> <fn>`): `bar toggle`, `dock toggle`, `controlcenter open|close|toggle`,
+  `security open|toggle`, `launcher toggle`, `wallpapers toggle`, `power toggle`, `widgets edit`.
+  Hyprland keybinds call these.
+* System actions: `Process { command: ["noctis", ..., "--json"] }` only.
+
+## 7. Theme tokens
+
+`~/.config/noctis/generated/theme/colors.json` (written by `noctis theme ...`, matugen or the
+built-in mono palette):
+
+```json
+{"scheme": "dark", "source": "mono",
+ "bg": "#0b0b0c", "bg_alt": "#141416", "surface": "#1b1b1e", "surface_alt": "#242428",
+ "fg": "#ededed", "fg_dim": "#a6a6ad", "muted": "#6e6e76", "border": "#3a3a40",
+ "accent": "#d8d8d8", "accent_fg": "#0b0b0c", "danger": "#ff5f5f", "warning": "#e5c07b", "ok": "#9ad19a",
+ "font_ui": "Inter", "font_mono": "JetBrains Mono", "radius": 8}
+```
+
+Templates in `/usr/share/noctis/theme/templates/` render the same tokens for kitty, Hyprland
+borders, btop, cava, fastfetch, GTK (adw-gtk3 + `gtk.css`), Qt (qt6ct + Kvantum), rofi.
+
+## 8. Installer payload on the ISO
+
+```
+/noctis/                 (added to the ISO by mkksiso --add)
+  noctis.ks              main kickstart (inst.ks points here)
+  ks/                    included kickstart fragments
+  assistant/             %pre install assistant (bash, runs on tty)
+  payload/rootfs/        files copied verbatim into the target (/usr, /etc)
+  payload/repos/         .repo files + GPG keys of the few third-party repos
+  manifest.json          build id, git commit, sha256 of every payload file
+```
+
+Optional offline repository: a GPT partition labelled `NOCTIS_REPO` (ext4) on the same USB
+key, containing `noctis-repo/` (createrepo_c metadata, every RPM signature-checked at build
+time). `%pre` mounts it read-only when present and adds it with highest priority.
+
+## 9. Third-party sources (exhaustive list — anything else needs a docs/PROVENANCE.md entry)
+
+| Source | Why | Trust anchor |
+| --- | --- | --- |
+| Fedora 45 (fedora, updates, fedora-cisco-openh264) | everything possible | Fedora 45 key `4F50 A611 4CD5 C697 6A7F 1179 655A 4B02 F577 861E` |
+| COPR `sdegler/hyprland` | Hyprland was retired from Fedora (releng #12969) | COPR key `64BB BF01 3D1C A5E4 BE5B 0552 C043 1042 0786 2204` |
+
+Optional modules may add more sources only through `noctis module install`, which shows the
+source and key fingerprint before enabling anything.

@@ -13,3 +13,6 @@ __pycache__/
 *.key
 *.pem
 !branding/**/*.pem.example
+
+# Frames extracted from third-party reference videos: local analysis only, never redistributed
+/docs/references/frames/
