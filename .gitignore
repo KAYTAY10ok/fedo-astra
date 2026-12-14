@@ -1,0 +1,15 @@
+# Generated artefacts never go in git
+/out/
+/cache/
+/work/
+*.iso
+*.qcow2
+*.img
+*.raw
+*.log
+__pycache__/
+*.pyc
+.secrets/
+*.key
+*.pem
+!branding/**/*.pem.example
