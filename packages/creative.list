@@ -8,3 +8,7 @@ vlc
 ffmpeg-free
 ImageMagick
 blender
+# Compute back-ends and an embedded browser that nobody asked for (about 600 MiB).
+-rocm-*
+-hip*
+-obs-studio-plugin-browser

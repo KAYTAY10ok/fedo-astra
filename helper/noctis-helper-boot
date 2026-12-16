@@ -1,0 +1,10 @@
+#!/usr/bin/python3 -I
+"""Started by systemd and the NetworkManager dispatcher only; no polkit action covers it."""
+import sys
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, "/usr/libexec/noctis")
+
+from noctis_helper import main  # noqa: E402
+
+sys.exit(main("boot"))

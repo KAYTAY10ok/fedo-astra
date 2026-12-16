@@ -1,0 +1,31 @@
+#!/usr/bin/bash
+# Emergency network cut from a text console: sudo /usr/libexec/noctis/noctis-tty-net-kill
+set -u
+PATH=/usr/sbin:/usr/bin
+if [[ $EUID -ne 0 ]]; then
+    echo "À lancer avec sudo : sudo $0" >&2
+    exit 3
+fi
+echo "Coupure du réseau en cours…"
+if /usr/libexec/noctis/noctis-helper-kill net-kill >/dev/null; then
+    echo "Réseau coupé."
+else
+    # The helper could not finish: do the essential part with nothing but nft, nmcli and rfkill.
+    nft -f - <<'NFT'
+table inet noctis_panic
+delete table inet noctis_panic
+table inet noctis_panic {
+  chain input { type filter hook prerouting priority raw; policy drop; iifname "lo" accept; }
+  chain output { type filter hook output priority raw; policy drop; oifname "lo" accept; }
+  chain forward { type filter hook forward priority filter - 20; policy drop; }
+}
+NFT
+    nmcli networking off 2>/dev/null
+    rfkill block all 2>/dev/null
+    echo "Coupure de secours appliquée (l'assistant Noctis a échoué : journalctl -t noctis-helper)."
+fi
+echo
+echo "État des interfaces :"
+ip -brief link show
+echo
+echo "Pour rétablir : sudo /usr/libexec/noctis/noctis-tty-net-restore, ou redémarrer."

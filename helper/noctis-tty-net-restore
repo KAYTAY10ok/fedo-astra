@@ -1,0 +1,32 @@
+#!/usr/bin/bash
+# Undo the emergency cut from a text console: sudo /usr/libexec/noctis/noctis-tty-net-restore
+# Works without any network and without the Noctis command line.
+set -u
+PATH=/usr/sbin:/usr/bin
+if [[ $EUID -ne 0 ]]; then
+    echo "À lancer avec sudo : sudo $0" >&2
+    exit 3
+fi
+echo "Rétablissement du réseau…"
+if ! /usr/libexec/noctis/noctis-helper-restore net-restore >/dev/null; then
+    echo "L'assistant Noctis a échoué (journalctl -t noctis-helper) ; rétablissement direct."
+    nft delete table inet noctis_panic 2>/dev/null
+    rm -f /var/lib/noctis/net-kill.json
+    rfkill unblock all 2>/dev/null
+    nmcli networking on 2>/dev/null
+    nmcli radio all on 2>/dev/null
+fi
+if nft list table inet noctis_panic >/dev/null 2>&1; then
+    echo "La table de coupure est toujours chargée : redémarrez la machine, elle ne survit pas au redémarrage." >&2
+    exit 1
+fi
+echo "Réseau rétabli."
+for table in noctis_killswitch noctis_egress; do
+    if nft list table inet "$table" >/dev/null 2>&1; then
+        case $table in
+            noctis_killswitch) echo "Rappel : le coupe-circuit VPN reste actif (noctis vpn killswitch off pour l'arrêter)." ;;
+            noctis_egress) echo "Rappel : le profil de sécurité limite toujours les connexions sortantes (noctis security current)." ;;
+        esac
+    fi
+done
+ip -brief address show

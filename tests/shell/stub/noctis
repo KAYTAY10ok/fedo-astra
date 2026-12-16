@@ -1,0 +1,283 @@
+#!/usr/bin/env python3
+"""Test double for the noctis CLI.
+
+Answers every sub-command of docs/CONTRACTS.md section 3 with plausible JSON and keeps its
+state in $HOME, so that the shell can be exercised without touching the system.
+Set NOCTIS_STUB_FAIL="net kill" to make the commands starting with that prefix fail.
+"""
+import json, os, pathlib, sys, time
+
+HOME = pathlib.Path(os.environ["HOME"])
+CFG = HOME / ".config/noctis"
+PREFIX = pathlib.Path(os.environ.get("NOCTIS_PREFIX", "/"))
+SHARE = PREFIX / "usr/share/noctis"
+RUN = PREFIX / "run/noctis/security-state.json"
+STUB = HOME / ".local/state/noctis-stub.json"
+LOG = HOME / ".local/state/noctis-stub.log"
+
+args = [a for a in sys.argv[1:] if a != "--json"]
+LOG.parent.mkdir(parents=True, exist_ok=True)
+with LOG.open("a") as log:
+    log.write(" ".join(sys.argv[1:]) + "\n")
+
+
+def read(path, default):
+    try:
+        return json.loads(path.read_text())
+    except (OSError, ValueError):
+        return default
+
+
+def write(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1))
+    tmp.replace(path)
+
+
+def out(data=None, code=0, **kw):
+    doc = {"ok": code == 0}
+    doc.update(data or {})
+    doc.update(kw)
+    print(json.dumps(doc, ensure_ascii=False))
+    sys.exit(code)
+
+
+def fail(message, code=1):
+    out(error=message, code=code)
+
+
+forced = os.environ.get("NOCTIS_STUB_FAIL", "")
+if forced and " ".join(args).startswith(forced):
+    fail("Échec simulé par le banc d'essai")
+
+stub = read(STUB, {"vpn": None, "killswitch": False, "cut": False, "security": "daily", "timeout": 5,
+                   "default": "fedora", "boot": "cinematic", "installed": ["tor-browser"], "paused": False,
+                   "snapshots": [{"id": 12, "date": "2026-12-15T21:04:00", "description": "Avant mise à jour", "type": "single"},
+                                 {"id": 11, "date": "2026-12-12T09:30:00", "description": "Installation initiale", "type": "single"}]})
+
+
+def merged(pid):
+    for base in (CFG / "profiles", SHARE / "profiles/graphics"):
+        data = read(base / f"{pid}.json", None)
+        if data:
+            if data.get("extends"):
+                return deep(merged(data["extends"]) or {}, data)
+            return data
+    return None
+
+
+def deep(a, b):
+    r = dict(a)
+    for k, v in b.items():
+        r[k] = deep(r[k], v) if isinstance(v, dict) and isinstance(r.get(k), dict) else v
+    return r
+
+
+def current():
+    return read(CFG / "state.json", {}).get("graphics_profile", "mono")
+
+
+def profiles():
+    res = []
+    for base, builtin in ((SHARE / "profiles/graphics", True), (CFG / "profiles", False)):
+        for f in sorted(base.glob("*.json")):
+            p = merged(f.stem)
+            res.append({"id": p["id"], "name": p["name"], "description": p.get("description", ""),
+                        "builtin": builtin, "active": p["id"] == current(), "extends": p.get("extends")})
+    return res
+
+
+def apply(pid):
+    p = merged(pid)
+    if not p:
+        fail(f"Profil inconnu : {pid}")
+    st = read(CFG / "state.json", {})
+    st["previous_profile"], st["graphics_profile"] = st.get("graphics_profile"), pid
+    write(CFG / "state.json", st)
+    write(CFG / "generated/shell/state.json", p)
+    tokens = read(CFG / "generated/theme/colors.json", {})
+    scheme = p.get("theme", {}).get("scheme", "dark")
+    if tokens.get("scheme") != scheme:
+        set_scheme(scheme)
+
+
+DARK = {"scheme": "dark", "source": "mono", "bg": "#0b0b0c", "bg_alt": "#141416", "surface": "#1b1b1e", "surface_alt": "#242428",
+        "fg": "#ededed", "fg_dim": "#a6a6ad", "muted": "#6e6e76", "border": "#3a3a40", "accent": "#d8d8d8", "accent_fg": "#0b0b0c",
+        "danger": "#ff5f5f", "warning": "#e5c07b", "ok": "#9ad19a", "font_ui": "Inter", "font_mono": "JetBrains Mono", "radius": 8}
+LIGHT = dict(DARK, scheme="light", bg="#f5f5f6", bg_alt="#ececee", surface="#ffffff", surface_alt="#e6e6e9", fg="#18181a",
+             fg_dim="#55555c", muted="#8a8a92", border="#cfcfd5", accent="#2a2a2d", accent_fg="#f7f7f8", danger="#c92f2f",
+             warning="#96690f", ok="#2f7d3b")
+
+
+def set_scheme(scheme):
+    write(CFG / "generated/theme/colors.json", LIGHT if scheme == "light" else DARK)
+
+
+def security():
+    doc = {"profile": stub["security"], "selinux": "enforcing", "firewall": "running", "panic": stub["cut"],
+           "vpn": {"active": bool(stub["vpn"]), "name": stub["vpn"], "killswitch": stub["killswitch"]},
+           "network_cut": stub["cut"], "usbguard": "on" if stub["security"] != "daily" else "off",
+           "updated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+    write(RUN, doc)
+    write(STUB, stub)
+    return doc
+
+
+MODULES = [
+    {"id": "tor-browser", "name": "Tor Browser", "category": "Confidentialité", "description": "Navigateur Tor, téléchargé et vérifié par torbrowser-launcher.",
+     "source": "Fedora 45", "trust_anchor": "4F50 A611 4CD5 C697 6A7F 1179 655A 4B02 F577 861E", "packages": ["torbrowser-launcher"]},
+    {"id": "dev-python", "name": "Développement Python", "category": "Développement", "description": "Python, uv, ruff et outils de construction.",
+     "source": "Fedora 45", "trust_anchor": "4F50 A611 4CD5 C697 6A7F 1179 655A 4B02 F577 861E", "packages": ["python3-devel", "uv", "ruff"]},
+    {"id": "virtualisation", "name": "Virtualisation", "category": "Système", "description": "libvirt, QEMU et virt-manager.",
+     "source": "Fedora 45", "trust_anchor": "4F50 A611 4CD5 C697 6A7F 1179 655A 4B02 F577 861E", "packages": ["virt-manager", "libvirt"]},
+    {"id": "codium", "name": "VSCodium", "category": "Développement", "description": "Éditeur de code sans télémétrie.",
+     "source": "https://paulcarroty.gitlab.io/vscodium-deb-rpm-repo/rpms/", "trust_anchor": "1302 DE60 231B E45B B04E 4CD3 1B5F 8DAD 0F0E 1B1E",
+     "packages": ["codium"]},
+]
+
+try:
+    cmd, sub, rest = args[0], (args[1] if len(args) > 1 else ""), args[2:]
+except IndexError:
+    fail("usage", 2)
+
+if cmd == "status":
+    out(profile=current(), security=security(), updates={"available": 7, "security": 2}, version="1.0.0")
+elif cmd == "profile":
+    if sub == "list":
+        out(profiles=profiles(), current=current())
+    elif sub == "current":
+        out(id=current(), profile=merged(current()))
+    elif sub == "apply":
+        apply(rest[0]); out(id=rest[0])
+    elif sub == "rollback":
+        prev = read(CFG / "state.json", {}).get("previous_profile")
+        if not prev:
+            fail("Aucun état précédent à restaurer")
+        apply(prev); out(id=prev)
+    elif sub == "new":
+        src = merged(rest[rest.index("--from") + 1])
+        if (CFG / f"profiles/{rest[0]}.json").exists():
+            fail(f"Le profil {rest[0]} existe déjà")
+        src.update(id=rest[0], name=src["name"] + " (copie)", extends=None)
+        write(CFG / f"profiles/{rest[0]}.json", src); out(id=rest[0])
+    elif sub == "delete":
+        path = CFG / f"profiles/{rest[0]}.json"
+        if not path.exists():
+            fail("Les profils intégrés ne peuvent pas être supprimés")
+        path.unlink(); out(id=rest[0])
+    elif sub == "export":
+        write(pathlib.Path(rest[1]), merged(rest[0])); out(path=rest[1])
+    elif sub == "import":
+        p = read(pathlib.Path(rest[0]), None)
+        if not p or "id" not in p:
+            fail("Fichier de profil invalide")
+        write(CFG / f"profiles/{p['id']}.json", p); out(id=p["id"])
+elif cmd == "security":
+    if sub == "list":
+        out(current=stub["security"], profiles=[
+            {"id": "daily", "name": "Quotidien", "description": "Pare-feu actif, SELinux enforcing, mises à jour de sécurité automatiques."},
+            {"id": "secure-network", "name": "Réseau sécurisé", "description": "Connexions entrantes refusées, DNS chiffré, coupure si le VPN tombe, USB contrôlé."},
+            {"id": "lockdown", "name": "Verrouillage", "description": "Trafic limité à une liste d'applications, radios coupées, nouveaux périphériques USB bloqués."}])
+    elif sub == "current":
+        out(security())
+    elif sub == "apply":
+        stub["security"] = rest[0]; out(security())
+elif cmd == "net":
+    if sub in ("kill", "restore"):
+        stub["cut"] = sub == "kill"
+        if sub == "kill":
+            stub["vpn"] = None
+        doc = security()
+        time.sleep(0.4)
+        out(doc, verified=True, checks=[
+            {"name": "links", "label": "Interfaces réseau désactivées", "ok": True, "detail": "wlp3s0, enp5s0"},
+            {"name": "radios", "label": "Radios Wi-Fi et Bluetooth coupées", "ok": True, "detail": "rfkill"},
+            {"name": "firewall", "label": "Pare-feu en mode panique", "ok": True, "detail": "firewalld"},
+            {"name": "probe", "label": "Aucune route vers l'extérieur", "ok": True, "detail": ""}])
+    out(security())
+elif cmd == "vpn":
+    known = [{"name": "Domicile", "type": "wireguard", "active": stub["vpn"] == "Domicile"},
+             {"name": "Travail", "type": "openvpn", "active": stub["vpn"] == "Travail"}]
+    if sub == "list":
+        out(vpns=known, killswitch=stub["killswitch"])
+    elif sub == "up":
+        if rest[0] not in [v["name"] for v in known]:
+            fail(f"VPN inconnu : {rest[0]}")
+        stub["vpn"] = rest[0]; out(security())
+    elif sub == "down":
+        stub["vpn"] = None; out(security())
+    elif sub == "killswitch":
+        stub["killswitch"] = rest[0] == "on"; out(security())
+    out(security()["vpn"])
+elif cmd == "wallpaper":
+    walls = []
+    for base in (SHARE / "wallpapers", HOME / "Images/Fonds d'écran"):
+        for f in sorted(base.glob("*")):
+            if f.suffix in (".png", ".jpg", ".webp", ".mp4"):
+                walls.append({"path": str(f), "name": f.stem, "type": "video" if f.suffix == ".mp4" else "image"})
+    st = read(CFG / "wallpaper.json", {"current": walls[0]["path"] if walls else None})
+    if sub == "list":
+        out(wallpapers=walls, current=st["current"])
+    elif sub in ("set", "next"):
+        path = rest[0] if sub == "set" else walls[([w["path"] for w in walls].index(st["current"]) + 1) % len(walls)]["path"]
+        if not pathlib.Path(path).exists():
+            fail(f"Fichier introuvable : {path}")
+        write(CFG / "wallpaper.json", {"current": path}); out(current=path)
+    elif sub in ("pause", "resume"):
+        stub["paused"] = sub == "pause"; write(STUB, stub); out(paused=stub["paused"])
+    out(current=st["current"], paused=stub["paused"], type="image")
+elif cmd == "theme":
+    tokens = read(CFG / "generated/theme/colors.json", DARK)
+    if sub == "set-scheme":
+        set_scheme(rest[0])
+    elif sub == "set-accent":
+        write(CFG / "generated/theme/colors.json", dict(tokens, accent=rest[0], source="accent"))
+    elif sub == "from-wallpaper":
+        write(CFG / "generated/theme/colors.json", dict(tokens, accent="#b9c4d6", source="wallpaper"))
+    out(read(CFG / "generated/theme/colors.json", DARK))
+elif cmd == "boot":
+    if sub == "mode" and rest:
+        stub["boot"] = rest[0]
+    elif sub == "menu":
+        stub["timeout"] = int(rest[rest.index("--timeout") + 1]); stub["default"] = rest[rest.index("--default") + 1]
+    write(STUB, stub)
+    out(mode=stub["boot"], timeout=stub["timeout"], default=stub["default"], entries=["fedora", "windows", "saved"])
+elif cmd == "brand":
+    conf = PREFIX / "etc/noctis/branding.conf"
+    lines = conf.read_text().splitlines()
+    key = "NAME" if sub == "set-name" else "LOGO_SVG"
+    conf.write_text("\n".join(f'{key}="{rest[0]}"' if l.startswith(key + "=") else l for l in lines) + "\n")
+    out()
+elif cmd == "module":
+    if sub == "list":
+        out(modules=[dict(m, installed=m["id"] in stub["installed"]) for m in MODULES])
+    elif sub == "info":
+        out(next((dict(m, installed=m["id"] in stub["installed"]) for m in MODULES if m["id"] == rest[0]), {}))
+    elif sub == "install":
+        time.sleep(0.5); stub["installed"].append(rest[0])
+    elif sub == "remove":
+        stub["installed"] = [i for i in stub["installed"] if i != rest[0]]
+    write(STUB, stub); out(id=rest[0])
+elif cmd == "backup":
+    if sub == "list":
+        out(snapshots=stub["snapshots"], configs=[{"id": "20261215-210400", "date": "2026-12-15T21:04:00", "reason": "profile apply mono"},
+                                                  {"id": "20261214-180112", "date": "2026-12-14T18:01:12", "reason": "theme set-scheme dark"}])
+    elif sub == "snapshot":
+        stub["snapshots"].insert(0, {"id": stub["snapshots"][0]["id"] + 1, "date": time.strftime("%Y-%m-%dT%H:%M:%S"), "description": rest[0], "type": "single"})
+        write(STUB, stub)
+    out()
+elif cmd == "update":
+    if sub == "apply":
+        time.sleep(0.5)
+    out(available=7, security=2, last_check="2026-12-16T07:12:00", reboot_required=False,
+        packages=[{"name": "kernel", "version": "6.20.4-200.fc45", "security": True}, {"name": "firefox", "version": "147.0-1.fc45", "security": True},
+                  {"name": "mesa-dri-drivers", "version": "26.3.2-1.fc45", "security": False}])
+elif cmd == "doctor":
+    out(checks=[{"id": "selinux", "name": "SELinux", "status": "ok", "message": "Mode enforcing"},
+                {"id": "secureboot", "name": "Secure Boot", "status": "ok", "message": "Activé"},
+                {"id": "luks", "name": "Chiffrement du disque", "status": "warn", "message": "La partition /home n'est pas chiffrée"},
+                {"id": "firewall", "name": "Pare-feu", "status": "ok", "message": "firewalld actif, zone public"}])
+elif cmd == "config":
+    out(valid=True, errors=[])
+fail("Commande inconnue : " + " ".join(args), 2)

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Noctis wordmark: original letterforms drawn as open strokes (CC-BY-SA-4.0).
+  The O is the orbit ring of the mark. No font is embedded or traced.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 160" width="1000" height="160" fill="none" color="#f2f2f2">
+  <g stroke="currentColor" stroke-width="11" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M30 130V30l82 100V30"/>
+    <circle cx="260" cy="80" r="50"/>
+    <path d="M458 44a50 50 0 1 0 0 72"/>
+    <path d="M548 30h92M594 30v100"/>
+    <path d="M736 30v100"/>
+    <path d="M900 46c-9-11-21-17-36-17-20 0-34 10-34 25 0 34 74 17 74 52 0 16-15 26-36 26-17 0-31-7-40-19"/>
+  </g>
+</svg>

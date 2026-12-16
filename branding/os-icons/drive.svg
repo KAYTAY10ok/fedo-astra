@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Fallback for an unidentified operating system: a drive. CC-BY-SA-4.0 -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none" color="#f2f2f2">
+  <g stroke="currentColor" stroke-width="15" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M44 292l62-166a40 40 0 0 1 38-26h224a40 40 0 0 1 38 26l62 166"/>
+    <rect x="44" y="292" width="424" height="120" rx="36"/>
+    <path d="M112 352h150"/>
+  </g>
+  <circle cx="396" cy="352" r="14" fill="currentColor"/>
+</svg>

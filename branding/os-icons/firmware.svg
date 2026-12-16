@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- UEFI firmware settings: a chip. CC-BY-SA-4.0 -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none" color="#f2f2f2">
+  <g stroke="currentColor" stroke-width="15" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="112" y="112" width="288" height="288" rx="40"/>
+    <rect x="190" y="190" width="132" height="132" rx="16"/>
+    <path d="M176 112V52M256 112V52M336 112V52M176 460v-60M256 460v-60M336 460v-60M112 176H52M112 256H52M112 336H52M460 176h-60M460 256h-60M460 336h-60"/>
+  </g>
+  <circle cx="222" cy="222" r="9" fill="currentColor"/>
+</svg>

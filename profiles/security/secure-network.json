@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "secure-network",
+  "level": 1,
+  "name": "Réseau sécurisé",
+  "description": "Pour les réseaux que vous ne maîtrisez pas : hôtel, gare, école, partage de connexion.",
+  "details": [
+    "Tout le profil Quotidien.",
+    "Sortie limitée au DNS, à l'heure (NTP), à HTTPS et aux VPN ; le reste est refusé et compté.",
+    "Exceptions possibles dans /etc/noctis/egress.d/.",
+    "LLMNR, mDNS, Avahi et le partage d'imprimantes arrêtés.",
+    "Nouvelle adresse Wi-Fi (MAC) à chaque connexion, nom de l'ordinateur non transmis.",
+    "Coupe-circuit VPN disponible : rien ne sort hors du tunnel."
+  ],
+  "limits": [
+    "Le HTTP simple est bloqué : un portail captif peut exiger de revenir un instant au profil Quotidien.",
+    "Les imprimantes et partages de fichiers locaux ne répondent plus sans exception explicite.",
+    "Filtre des ports et des adresses, pas le contenu des échanges HTTPS."
+  ],
+  "firewall_zone": "noctis",
+  "egress": "restricted",
+  "dns": {"over_tls": "opportunistic", "llmnr": "no", "mdns": "no"},
+  "network": {"wifi_mac": "random", "send_hostname": false, "lan_discovery": "never"},
+  "auto_updates": true,
+  "stop_units": [],
+  "restrict_radios": false,
+  "usbguard": false,
+  "block_automount": false,
+  "purge_clipboard": false
+}

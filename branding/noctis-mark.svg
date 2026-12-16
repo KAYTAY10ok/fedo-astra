@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Noctis mark — original artwork for this project (CC-BY-SA-4.0, see LICENSES/).
+  A thin orbit ring, a crescent built from two circles, and a single point of light.
+  Monochrome by design: colour comes from currentColor so every consumer can tint it.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none" stroke="none" color="#f2f2f2">
+  <defs>
+    <mask id="crescent-cut">
+      <rect width="512" height="512" fill="#fff"/>
+      <circle cx="292" cy="222" r="118" fill="#000"/>
+    </mask>
+  </defs>
+  <!-- orbit -->
+  <circle cx="256" cy="256" r="232" stroke="currentColor" stroke-width="10" opacity="0.9"/>
+  <!-- crescent -->
+  <circle cx="246" cy="262" r="150" fill="currentColor" mask="url(#crescent-cut)"/>
+  <!-- point of light on the orbit -->
+  <circle cx="420" cy="96" r="20" fill="currentColor"/>
+</svg>

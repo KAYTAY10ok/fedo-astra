@@ -1,0 +1,11 @@
+{
+  "colors.lua": "hypr/colors.lua",
+  "kitty.conf": "theme/kitty.conf",
+  "btop.theme": "theme/btop.theme",
+  "cava.conf": "theme/cava.conf",
+  "fastfetch.jsonc": "theme/fastfetch.jsonc",
+  "hyprlock.conf": "theme/hyprlock.conf",
+  "rofi.rasi": "theme/rofi.rasi",
+  "gtk.css": "theme/gtk.css",
+  "Noctis.colors": "theme/Noctis.colors"
+}

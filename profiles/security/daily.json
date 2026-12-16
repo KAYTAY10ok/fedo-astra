@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "daily",
+  "level": 0,
+  "name": "Quotidien",
+  "description": "Usage courant : rien n'entre sans y être invité, tout fonctionne normalement.",
+  "details": [
+    "Pare-feu : zone « noctis », connexions entrantes refusées, SSH fermé.",
+    "Trafic sortant libre.",
+    "DNS chiffré quand le serveur du réseau le propose, sans fournisseur imposé.",
+    "Adresse Wi-Fi (MAC) différente pour chaque réseau.",
+    "Mises à jour de sécurité installées automatiquement, sans redémarrage forcé.",
+    "Découverte du réseau local coupée (réactivable pour les imprimantes : LAN_DISCOVERY=yes)."
+  ],
+  "limits": [
+    "N'empêche pas un logiciel installé d'envoyer des données vers Internet."
+  ],
+  "firewall_zone": "noctis",
+  "egress": "open",
+  "dns": {"over_tls": "opportunistic", "llmnr": "no", "mdns": "no"},
+  "network": {"wifi_mac": "stable-ssid", "send_hostname": true, "lan_discovery": "optional"},
+  "auto_updates": true,
+  "stop_units": [],
+  "restrict_radios": false,
+  "usbguard": false,
+  "block_automount": false,
+  "purge_clipboard": false
+}

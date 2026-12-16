@@ -1,0 +1,10 @@
+#!/usr/bin/python3 -I
+"""Undo the emergency network cut."""
+import sys
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, "/usr/libexec/noctis")
+
+from noctis_helper import main  # noqa: E402
+
+sys.exit(main("restore"))

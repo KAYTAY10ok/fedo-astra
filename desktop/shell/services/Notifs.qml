@@ -1,0 +1,150 @@
+pragma Singleton
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import Quickshell.Services.Notifications
+
+// Desktop notification server. `items` is the history shown in the notification centre;
+// entries keep a reference to the live notification for as long as its sender does.
+Singleton {
+    id: root
+
+    readonly property bool dnd: Prefs.get("dnd")
+    property var items: []
+    property var popups: []
+    property int serial: 0
+    property bool restored: false
+    readonly property int unread: items.filter(i => !i.read).length
+    readonly property int limit: 60
+
+    function setDnd(on: bool): void {
+        Prefs.set("dnd", on);
+        if (on)
+            popups = popups.filter(i => i.critical);
+    }
+
+    function find(key: string): var {
+        return items.find(i => i.key === key) || popups.find(i => i.key === key) || null;
+    }
+
+    function hidePopup(key: string): void {
+        popups = popups.filter(i => i.key !== key);
+    }
+
+    function dismiss(key: string): void {
+        const entry = find(key);
+        hidePopup(key);
+        items = items.filter(i => i.key !== key);
+        if (entry && entry.live)
+            entry.live.dismiss();
+        store.restart();
+    }
+
+    function clear(): void {
+        const old = items;
+        items = [];
+        popups = [];
+        for (const entry of old) {
+            if (entry.live)
+                entry.live.dismiss();
+        }
+        store.restart();
+    }
+
+    function markRead(): void {
+        if (unread > 0)
+            items = items.map(i => Object.assign(i, { read: true }));
+    }
+
+    function invoke(entry: var, action: var): void {
+        const resident = entry.live && entry.live.resident;
+        action.invoke();
+        if (!resident)
+            dismiss(entry.key);
+    }
+
+    // Activating the body runs the "default" action when the sender provides one.
+    function activate(entry: var): bool {
+        const action = entry.live ? entry.live.actions.find(a => a.identifier === "default") : null;
+        if (!action)
+            return false;
+        invoke(entry, action);
+        return true;
+    }
+
+    function detach(key: string): void {
+        hidePopup(key);
+        items = items.map(i => i.key === key ? Object.assign({}, i, { live: null }) : i);
+    }
+
+    // Bodies are shown as plain text: markup from applications is stripped, not interpreted.
+    function plain(text: string): string {
+        return text.replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]*>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, "\"").replace(/&apos;|&#39;/g, "'").replace(/&amp;/g, "&").trim();
+    }
+
+    function receive(n: var): void {
+        n.tracked = true;
+        const replaced = items.find(i => i.live && i.live.id === n.id);
+        const key = replaced ? replaced.key : Date.now() + "-" + serial++;
+        const entry = {
+            key: key,
+            live: n,
+            app: n.appName || "Application",
+            icon: n.appIcon || (n.desktopEntry ? n.desktopEntry : ""),
+            image: n.image,
+            summary: plain(n.summary),
+            body: plain(n.body),
+            critical: n.urgency === NotificationUrgency.Critical,
+            low: n.urgency === NotificationUrgency.Low,
+            time: Date.now(),
+            read: false
+        };
+        n.closed.connect(() => root.detach(key));
+        if (!n.transient)
+            items = [entry, ...items.filter(i => i.key !== key)].slice(0, limit);
+        if (!dnd || entry.critical)
+            popups = [entry, ...popups.filter(i => i.key !== key)].slice(0, 4);
+        store.restart();
+    }
+
+    NotificationServer {
+        keepOnReload: true
+        persistenceSupported: true
+        bodySupported: true
+        bodyMarkupSupported: false
+        actionsSupported: true
+        imageSupported: true
+        onNotification: n => root.receive(n)
+    }
+
+    Timer {
+        id: store
+
+        interval: 800
+        onTriggered: {
+            const kept = root.items.slice(0, 40).map(i => ({
+                key: i.key, app: i.app, icon: i.icon, image: "", summary: i.summary, body: i.body, critical: i.critical, low: i.low, time: i.time, read: i.read
+            }));
+            file.setText(JSON.stringify(kept));
+        }
+    }
+
+    FileView {
+        id: file
+
+        path: Paths.state + "/notifications.json"
+        atomicWrites: true
+        printErrors: false
+        onLoaded: {
+            if (root.restored)
+                return;
+            root.restored = true;
+            try {
+                root.items = [...root.items, ...JSON.parse(text()).map(i => Object.assign(i, { live: null }))].slice(0, root.limit);
+            } catch (e) {
+                console.warn("notifications.json is not valid JSON");
+            }
+        }
+        onLoadFailed: root.restored = true
+    }
+}

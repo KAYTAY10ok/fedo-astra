@@ -1,0 +1,37 @@
+#!/usr/bin/bash
+# Early boot: feed the saved Noctis rulesets to nft before any network interface comes up.
+# Kept independent from Python so that a broken interpreter update cannot open the kill switch.
+set -u
+PATH=/usr/sbin:/usr/bin
+rules=/var/lib/noctis/nft
+conf=/etc/noctis/security.conf
+status=0
+
+# Nothing but loopback. Used when a ruleset that must exist cannot be loaded.
+block_everything() {
+    nft -f - <<'NFT'
+table inet noctis_killswitch
+delete table inet noctis_killswitch
+table inet noctis_killswitch {
+  chain output {
+    type filter hook output priority filter - 10; policy drop;
+    oifname "lo" accept
+  }
+  chain forward {
+    type filter hook forward priority filter - 10; policy drop;
+  }
+}
+NFT
+}
+
+if [[ -s $rules/egress.nft ]]; then
+    nft -f "$rules/egress.nft" || { echo "outbound policy could not be loaded" >&2; status=1; }
+fi
+
+if [[ -e $rules/killswitch.nft ]] || grep -qx 'KILLSWITCH=on' "$conf" 2>/dev/null; then
+    if ! nft -f "$rules/killswitch.nft"; then
+        echo "kill switch ruleset unusable: blocking all traffic" >&2
+        block_everything || status=1
+    fi
+fi
+exit "$status"

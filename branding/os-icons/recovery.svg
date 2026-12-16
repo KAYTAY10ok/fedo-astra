@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Rescue entry: a lifebuoy. CC-BY-SA-4.0 -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none" color="#f2f2f2">
+  <g stroke="currentColor" stroke-width="15" stroke-linejoin="round">
+    <circle cx="256" cy="256" r="208"/>
+    <circle cx="256" cy="256" r="92"/>
+  </g>
+  <g fill="currentColor">
+    <path d="M195.800 56.600A208 208 0 0 1 316.200 56.600L289 170A92 92 0 0 0 223 170Z"/>
+    <path d="M195.800 455.400A208 208 0 0 0 316.200 455.400L289 342A92 92 0 0 1 223 342Z"/>
+    <path d="M56.600 195.800A208 208 0 0 0 56.600 316.200L170 289A92 92 0 0 1 170 223Z"/>
+    <path d="M455.400 195.800A208 208 0 0 1 455.400 316.200L342 289A92 92 0 0 0 342 223Z"/>
+  </g>
+</svg>

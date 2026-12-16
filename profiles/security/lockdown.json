@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "lockdown",
+  "level": 2,
+  "name": "Verrouillage",
+  "description": "Situation à risque : tout est fermé, seul ce que vous avez listé fonctionne.",
+  "details": [
+    "Sortie bloquée sauf la liste blanche /etc/noctis/lockdown.d/ (vide au départ).",
+    "Entrée bloquée sans réponse, quelle que soit la zone du pare-feu.",
+    "Wi-Fi, Bluetooth et modem mobile éteints, sauf autorisation dans /etc/noctis/security-options.conf.",
+    "Nouveaux périphériques USB refusés ; ceux déjà branchés continuent de fonctionner.",
+    "Aucun montage automatique de disque ou de clé.",
+    "Impression et annonces réseau arrêtées, historique du presse-papiers effacé.",
+    "Sortir de ce mode demande le mot de passe d'un administrateur et rétablit l'état précédent."
+  ],
+  "limits": [
+    "Les applications partagent toujours le même système : ce n'est pas une isolation par machines virtuelles.",
+    "Ne protège pas contre un noyau ou un compte administrateur déjà compromis.",
+    "Les mises à jour automatiques sont suspendues tant que la sortie est fermée."
+  ],
+  "firewall_zone": "noctis-lockdown",
+  "egress": "allowlist",
+  "dns": {"over_tls": "opportunistic", "llmnr": "no", "mdns": "no"},
+  "network": {"wifi_mac": "random", "send_hostname": false, "lan_discovery": "never"},
+  "auto_updates": false,
+  "stop_units": [
+    "cups.socket",
+    "cups.path",
+    "cups.service",
+    "sshd.socket",
+    "sshd.service"
+  ],
+  "restrict_radios": true,
+  "usbguard": true,
+  "block_automount": true,
+  "purge_clipboard": true
+}

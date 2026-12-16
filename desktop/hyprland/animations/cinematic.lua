@@ -1,0 +1,22 @@
+-- Long, soft moves: windows swell into place, workspaces glide with a light cross-fade.
+hl.config({ animations = { enabled = true } })
+
+hl.curve("glide", { type = "bezier", points = { { 0.16, 1.0 }, { 0.3, 1.0 } } })
+hl.curve("dusk", { type = "bezier", points = { { 0.4, 0.0 }, { 0.1, 1.0 } } })
+hl.curve("linear", { type = "bezier", points = { { 0, 0 }, { 1, 1 } } })
+hl.curve("drift", { type = "spring", mass = 1, stiffness = 130, damping = 20 })
+
+hl.animation({ leaf = "global", enabled = true, speed = 6, bezier = "glide" })
+hl.animation({ leaf = "windows", enabled = true, speed = 6, spring = "drift" })
+hl.animation({ leaf = "windowsIn", enabled = true, speed = 6, spring = "drift", style = "popin 80%" })
+hl.animation({ leaf = "windowsOut", enabled = true, speed = 4, bezier = "dusk", style = "popin 88%" })
+hl.animation({ leaf = "border", enabled = true, speed = 8, bezier = "glide" })
+hl.animation({ leaf = "fade", enabled = true, speed = 5, bezier = "dusk" })
+hl.animation({ leaf = "fadeIn", enabled = true, speed = 4, bezier = "dusk" })
+hl.animation({ leaf = "fadeOut", enabled = true, speed = 3, bezier = "dusk" })
+hl.animation({ leaf = "layersIn", enabled = true, speed = 5, bezier = "glide", style = "popin 94%" })
+hl.animation({ leaf = "layersOut", enabled = true, speed = 3, bezier = "dusk", style = "fade" })
+hl.animation({ leaf = "fadeLayersIn", enabled = true, speed = 4, bezier = "glide" })
+hl.animation({ leaf = "fadeLayersOut", enabled = true, speed = 2.4, bezier = "linear" })
+hl.animation({ leaf = "workspaces", enabled = true, speed = 6.5, bezier = "glide", style = "slidefade 22%" })
+hl.animation({ leaf = "specialWorkspace", enabled = true, speed = 5.5, bezier = "glide", style = "slidefadevert 30%" })

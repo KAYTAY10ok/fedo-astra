@@ -1,0 +1,17 @@
+#!/usr/bin/python3 -I
+"""Launcher of the Noctis command line."""
+import os
+import sys
+
+# /usr/bin/noctis uses /usr/lib/noctis/python; a source checkout (cli/bin) uses its own tree.
+base = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+for candidate in (os.path.join(base, "lib/noctis/python"), base):
+    if os.path.isfile(os.path.join(candidate, "noctis", "cli.py")):
+        sys.path.insert(0, candidate)
+        break
+else:
+    sys.exit("noctis : module Python introuvable (/usr/lib/noctis/python)")
+
+from noctis.cli import main  # noqa: E402
+
+sys.exit(main())

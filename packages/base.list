@@ -112,3 +112,4 @@ langpacks-es
 -abrt-desktop
 -PackageKit-command-not-found
 -fedora-chromium-config
+-proj-data-*

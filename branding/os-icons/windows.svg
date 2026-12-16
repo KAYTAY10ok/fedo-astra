@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Generic four-pane window (an actual window: frame, mullions, sill). Not a trademarked logo. CC-BY-SA-4.0 -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none" color="#f2f2f2">
+  <g stroke="currentColor" stroke-width="15" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M104 412V196a152 152 0 0 1 304 0v216"/>
+    <path d="M256 44v368M104 236h304"/>
+    <path d="M64 420h384v36H64z"/>
+  </g>
+</svg>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Noctis system entry. Heavier strokes than the main mark so it holds at menu size. CC-BY-SA-4.0 -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none" color="#f2f2f2">
+  <path d="M397.500 72.200A228 228 0 1 0 443.400 124.800" stroke="currentColor" stroke-width="15" stroke-linecap="round"/>
+  <path d="M394.960 279.640A150 150 0 1 1 249.200 112.040A118 118 0 1 0 394.960 279.640Z" fill="currentColor"/>
+  <circle cx="423" cy="95" r="22" fill="currentColor"/>
+</svg>

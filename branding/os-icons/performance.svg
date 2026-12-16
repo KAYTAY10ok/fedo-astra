@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Ultra Performance entry: the crescent in motion. CC-BY-SA-4.0 -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none" color="#f2f2f2">
+  <path d="M150 59A228 228 0 1 1 150 453" stroke="currentColor" stroke-width="15" stroke-linecap="round"/>
+  <path d="M20 190H150M56 256H130M20 322H150" stroke="currentColor" stroke-width="15" stroke-linecap="round"/>
+  <path d="M428.700 273.600A134 134 0 1 1 298.400 122.800A105.400 105.400 0 1 0 428.700 273.600Z" fill="currentColor"/>
+</svg>

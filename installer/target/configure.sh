@@ -1,0 +1,149 @@
+#!/usr/bin/bash
+# Final configuration of an installed system. Runs in the target (chroot) from %post, and can be
+# run again later as root: every step is idempotent.
+#
+# "must" steps stop the installation when they fail. The others are recorded in
+# /var/lib/noctis/install-report.json, which `noctis doctor` reads.
+set -uo pipefail
+export PATH=/usr/sbin:/usr/bin LANG=C.UTF-8
+CHOICES=/etc/noctis/install-choices.json
+REPORT=/var/lib/noctis/install-report.json
+install -d -m 0755 /etc/noctis /var/lib/noctis
+results=()
+
+choice() { jq -r --arg k "$1" '.[$k] // empty | if type == "array" then join(" ") else tostring end' "$CHOICES"; }
+
+step() {
+  local level=$1 name=$2 status=ok
+  shift 2
+  echo "== $name"
+  if ! "$@"; then
+    status=failed
+    echo "!! $name failed" >&2
+    [[ "$level" == must ]] && { write_report "${results[@]}" "$name=failed"; exit 1; }
+  fi
+  results+=("$name=$status")
+}
+
+write_report() {
+  printf '%s\n' "$@" | jq -R 'split("=") | {step: .[0], status: .[1]}' \
+    | jq -s --arg date "$(date -u +%FT%TZ)" '{date: $date, steps: .}' > "$REPORT"
+}
+
+has_unit() { systemctl list-unit-files "$1" --no-legend 2>/dev/null | grep -q .; }
+
+enable_units() {
+  local unit missing=0
+  for unit in "$@"; do
+    if has_unit "$unit"; then systemctl enable "$unit" || missing=1; else echo "absent: $unit"; fi
+  done
+  return $missing
+}
+
+trusted_keys() {
+  # rpm must be able to verify updates from the first run, without a network key import.
+  rpm --import /usr/share/noctis/keys/fedora-45.asc && rpm --import /usr/share/noctis/keys/copr-sdegler-hyprland.asc
+}
+
+signature_audit() {
+  # Every installed package must carry a signature made by one of the two trusted keys.
+  local allowed bad
+  allowed=$(jq -r '.keys[].fingerprint' /usr/share/noctis/keys/trusted-keys.json | tr -d ' ' | tr 'A-F' 'a-f' \
+    | sed -E 's/.*(.{16})$/\1/' | paste -sd'|')
+  bad=$(rpm -qa --qf '%{NAME}\t%{NVRA}\t%|RSAHEADER?{%{RSAHEADER:pgpsig}}:{%|OPENPGP?{%{OPENPGP:pgpsig}}:{none}|}|\n' \
+    | awk -F'\t' '$1 != "gpg-pubkey"' | grep -vE "($allowed)$" || true)
+  if [[ -n "$bad" ]]; then
+    echo "packages without a trusted signature:"; echo "$bad"
+    return 1
+  fi
+}
+
+services() {
+  systemctl set-default graphical.target
+  enable_units sddm.service NetworkManager.service firewalld.service bluetooth.service tuned.service tuned-ppd.service \
+    fstrim.timer systemd-oomd.service auditd.service noctis-security.service snapper-cleanup.timer \
+    snapper-timeline.timer || return 1
+  # Analysis and server tools are installed, never started by themselves.
+  local unit
+  for unit in sshd.service clamav-freshclam.service postgresql.service mariadb.service avahi-daemon.service \
+    avahi-daemon.socket cups-browsed.service ModemManager.service usbguard.service docker.service; do
+    has_unit "$unit" && systemctl disable "$unit"
+  done
+  return 0
+}
+
+identity() {
+  [[ -f /etc/noctis/branding.conf ]] || install -m 0644 /usr/share/noctis/branding/branding.conf /etc/noctis/branding.conf
+  jq '{graphics_profile, security_profile, boot_mode}' "$CHOICES" > /etc/noctis/defaults.json
+  printf 'PROFILE=%s\n' "$(choice security_profile)" > /etc/noctis/security.conf
+  chmod 0644 /etc/noctis/*.json /etc/noctis/security.conf
+}
+
+user_files() {
+  # The account was created before this payload existed, so /etc/skel is applied here.
+  local name home uid gid
+  while IFS=: read -r name _ uid gid _ home _; do
+    ((uid >= 1000 && uid < 60000)) && [[ -d "$home" ]] || continue
+    cp -rn --no-preserve=ownership /etc/skel/. "$home/"
+    chown -R "$uid:$gid" "$home"
+    chmod 0700 "$home"
+    command -v restorecon > /dev/null && restorecon -RF "$home"
+    for group in libvirt wireshark; do getent group "$group" > /dev/null && usermod -aG "$group" "$name"; done
+  done < /etc/passwd
+  return 0
+}
+
+selinux_labels() {
+  grep -q '^SELINUX=enforcing' /etc/selinux/config || return 1
+  cut -f1 /usr/share/noctis/payload.manifest 2>/dev/null | xargs -r -d '\n' restorecon -F 2>/dev/null
+  restorecon -RF /etc/noctis /usr/share/noctis /usr/lib/noctis /usr/libexec/noctis /etc/yum.repos.d /var/lib/noctis \
+    /etc/skel /usr/share/plymouth /usr/share/sddm
+}
+
+plymouth_theme() {
+  local theme=noctis-cinematic
+  [[ "$(choice boot_mode)" == performance ]] && theme=noctis-minimal
+  plymouth-set-default-theme "$theme"
+}
+
+bootloader() { /usr/lib/noctis/install/boot.sh "$(choice boot_mode)" "$(choice dual_boot)"; }
+
+initramfs() {
+  local kernel
+  for kernel in /usr/lib/modules/*/; do
+    dracut --force --quiet "/boot/initramfs-$(basename "$kernel").img" "$(basename "$kernel")" || return 1
+  done
+}
+
+snapshots() {
+  [[ "$(stat -f -c %T /)" == btrfs ]] || { echo "root is not btrfs, no snapshots"; return 0; }
+  local name path
+  for pair in root:/ home:/home; do
+    name=${pair%%:*} path=${pair#*:}
+    [[ -f "/etc/snapper/configs/$name" ]] || snapper --no-dbus -c "$name" create-config "$path" || return 1
+  done
+  snapper --no-dbus -c root set-config NUMBER_LIMIT=12 NUMBER_LIMIT_IMPORTANT=6 TIMELINE_CREATE=no || return 1
+  snapper --no-dbus -c home set-config TIMELINE_CREATE=yes TIMELINE_LIMIT_HOURLY=6 TIMELINE_LIMIT_DAILY=7 \
+    TIMELINE_LIMIT_WEEKLY=2 TIMELINE_LIMIT_MONTHLY=0 TIMELINE_LIMIT_YEARLY=0 NUMBER_LIMIT=10 || return 1
+  snapper --no-dbus -c root create --description "Installation de Noctis" --cleanup-algorithm number --userdata important=yes
+}
+
+firewall() {
+  [[ -f /etc/firewalld/zones/noctis.xml || -f /usr/lib/firewalld/zones/noctis.xml ]] || return 1
+  firewall-offline-cmd --set-default-zone=noctis
+}
+
+step must "Clés de confiance" trusted_keys
+step must "Identité et profils" identity
+step must "Fichiers du compte" user_files
+step must "Services" services
+step warn "Pare-feu" firewall
+step warn "Thème de démarrage" plymouth_theme
+step must "Chargeur d'amorçage" bootloader
+step must "Initramfs" initramfs
+step must "Étiquettes SELinux" selinux_labels
+step warn "Audit des signatures" signature_audit
+step warn "Instantanés" snapshots
+write_report "${results[@]}"
+restorecon -F "$REPORT"
+exit 0
