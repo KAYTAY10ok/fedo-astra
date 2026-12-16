@@ -37,16 +37,21 @@ text, fastfetch, hyprlock greeting, login theme). Fedora's own identity files ar
 
 ## 2. File ownership — user edits are never overwritten
 
-* System files live under `/usr` (package-like, replaced on update) and `/etc/noctis` (config).
-* `~/.config/hypr/hyprland.conf` is created **once** from `/usr/share/noctis/skel`. It only
-  contains `source = ` lines:
-  1. `/usr/share/noctis/hypr/base/*.conf` (defaults, read-only)
-  2. `~/.config/noctis/generated/hypr/active-profile.conf` (written by `noctis profile apply`)
-  3. `~/.config/hypr/user.conf` (the user's own overrides, created empty, never touched again)
-* Same pattern for kitty (`include`), Quickshell (state JSON), btop, cava, fastfetch.
-* Every generator writes to a temporary file, validates it, then renames atomically; the
-  previous generation is kept in `~/.local/state/noctis/rollback/<timestamp>/` (last 10).
-* `noctis reset <component>` restores defaults by regenerating; it never deletes `user.conf`.
+Hyprland 0.57 is configured in **Lua** (`~/.config/hypr/hyprland.lua`, global `hl`), not in
+hyprlang. API reference: `/usr/share/hypr/stubs/hl.meta.lua`.
+
+* Read-only defaults live under `/usr/share/noctis` and are replaced by updates.
+* `~/.config/hypr/hyprland.lua` is created **once** from `/etc/skel` and only contains
+  `dofile("/usr/share/noctis/hypr/init.lua")`. `init.lua` loads, in order:
+  1. `/usr/share/noctis/hypr/base/*.lua` (explicit list: env, input, look, animations, rules, binds, autostart)
+  2. `~/.config/noctis/generated/hypr/profile.lua` — **data only**: `return { ... }`, applied by `base/profile.lua`
+  3. `~/.config/noctis/generated/hypr/colors.lua` — data only
+  4. `~/.config/hypr/user.lua` — the user's overrides, loaded last, never written by Noctis
+  Each optional file is loaded through `pcall` so a broken file can never prevent login.
+* Same include pattern for kitty (`include`), btop, cava, fastfetch.
+* Every generator writes to a temp file, validates, then renames atomically. The previous
+  generation is kept in `~/.local/state/noctis/rollback/<timestamp>/` (last 10).
+* `noctis config reset <component>` regenerates defaults; it never touches `user.lua`.
 
 ## 3. CLI contract (`noctis`)
 
@@ -84,6 +89,7 @@ accepts a fixed allow-list of verbs and validates every argument; it never runs 
   `performance`.
 * User: `~/.config/noctis/profiles/<id>.json` (same schema, may `"extends": "<id>"`).
 * Active profile id: `~/.config/noctis/state.json` → `{"graphics_profile": "cinematic", ...}`.
+* `layout` is one of `dwindle` (Fibonacci spiral), `master`, `scrolling`, `monocle`.
 
 Schema (all keys optional except `id`, `name`, `schema`):
 
@@ -118,10 +124,11 @@ Schema (all keys optional except `id`, `name`, `schema`):
 }
 ```
 
-`animations` names map to files in `/usr/share/noctis/hypr/animations/<name>.conf`
+`animations` names map to files in `/usr/share/noctis/hypr/animations/<name>.lua`
 (`cinematic`, `smooth`, `snappy`, `minimal`, `off`).
-`noctis profile apply` renders `~/.config/noctis/generated/hypr/active-profile.conf`,
-validates it (`Hyprland --verify-config` on a temp tree), swaps it in, runs `hyprctl reload`
+`noctis profile apply` renders `~/.config/noctis/generated/hypr/profile.lua`,
+validates it (`Hyprland --verify-config -c <temp tree>`; needs `XDG_RUNTIME_DIR` and a non-root
+user; prints `config ok`), swaps it in, runs `hyprctl reload`
 (open windows are preserved), writes `~/.config/noctis/generated/shell/state.json` (the shell
 watches it), switches wallpaper/theme if they changed, and records a rollback point.
 The `performance` profile never touches security settings.
@@ -143,6 +150,25 @@ Ids: `daily`, `secure-network`, `lockdown`. Definitions:
 Leaving `lockdown` requires administrator authentication (polkit `auth_admin`). Entering any
 stricter mode and `noctis net kill` only require an active local session. `noctis net restore`
 works from a TTY too (no network needed), so the user cannot lock themselves out.
+
+### Helper verbs
+
+pkexec selects the polkit action by executable path, so each group has its own thin launcher in
+`/usr/libexec/noctis/`, all importing the same audited module `noctis_helper.py`, each accepting
+only its own verbs. Every verb prints one JSON document `{"ok": true|false, "error"?: str, ...}`.
+
+| Launcher | Verbs | Polkit action | Active session |
+| --- | --- | --- | --- |
+| `noctis-helper-security` | `apply daily\|secure-network\|lockdown` (refuses to relax) | `org.noctis.security.apply` | `yes` |
+| `noctis-helper-relax` | `apply daily\|secure-network` | `org.noctis.security.relax` | `auth_admin` |
+| `noctis-helper-kill` | `net-kill` | `org.noctis.net.kill` | `yes` |
+| `noctis-helper-restore` | `net-restore` | `org.noctis.net.restore` | `auth_admin_keep` |
+| `noctis-helper-vpn` | `killswitch on\|off` | `org.noctis.vpn.killswitch` | `auth_admin_keep` |
+| `noctis-helper-state` | `refresh` | `org.noctis.state.refresh` | `yes` |
+| `noctis-helper-system` | `boot-mode M`, `boot-menu --timeout N --default ID`, `brand-apply`, `snapshot-create D`, `snapshot-list`, `snapshot-restore N`, `update-apply [--offline]` | `org.noctis.system.configure` | `auth_admin_keep` |
+| `noctis-helper-module` | `install ID`, `remove ID` | `org.noctis.module.manage` | `auth_admin_keep` |
+
+Strictness order: daily < secure-network < lockdown.
 
 ## 6. Shell (Quickshell) ⇄ system
 
@@ -169,23 +195,37 @@ built-in mono palette):
 ```
 
 Templates in `/usr/share/noctis/theme/templates/` render the same tokens for kitty, Hyprland
-borders, btop, cava, fastfetch, GTK (adw-gtk3 + `gtk.css`), Qt (qt6ct + Kvantum), rofi.
+borders, btop, cava, fastfetch, hyprlock, GTK (adw-gtk3 + `gtk.css`), Qt (qt6ct + Kvantum), rofi.
 
-## 8. Installer payload on the ISO
+## 8. Source tree → installed tree
 
-```
-/noctis/                 (added to the ISO by mkksiso --add)
-  noctis.ks              main kickstart (inst.ks points here)
-  ks/                    included kickstart fragments
-  assistant/             %pre install assistant (bash, runs on tty)
-  payload/rootfs/        files copied verbatim into the target (/usr, /etc)
-  payload/repos/         .repo files + GPG keys of the few third-party repos
-  manifest.json          build id, git commit, sha256 of every payload file
-```
+`build/layout.map` is the only place that maps sources to targets.
 
-Optional offline repository: a GPT partition labelled `NOCTIS_REPO` (ext4) on the same USB
-key, containing `noctis-repo/` (createrepo_c metadata, every RPM signature-checked at build
-time). `%pre` mounts it read-only when present and adds it with highest priority.
+| Source | Target |
+| --- | --- |
+| `cli/noctis/` | `/usr/lib/noctis/python/noctis/` |
+| `cli/bin/` | `/usr/bin/` |
+| `helper/` | `/usr/libexec/noctis/` |
+| `desktop/hyprland/` | `/usr/share/noctis/hypr/` |
+| `desktop/shell/` | `/usr/share/noctis/shell/` |
+| `desktop/themes/` | `/usr/share/noctis/theme/` |
+| `desktop/kde/` | `/usr/share/noctis/kde/` |
+| `desktop/skel/` | `/etc/skel/` |
+| `profiles/graphics/`, `profiles/security/` | `/usr/share/noctis/profiles/...` |
+| `system/rootfs/` | `/` (sysctl, firewalld, NetworkManager, polkit, units, policies) |
+| `boot/grub/noctis/` | `/usr/share/noctis/grub/` (copied to `/boot/grub2/themes/noctis` by the helper) |
+| `boot/plymouth/<theme>/` | `/usr/share/plymouth/themes/<theme>/` |
+| `login/sddm/noctis/` | `/usr/share/sddm/themes/noctis/` |
+| `wallpapers/` | `/usr/share/noctis/wallpapers/` |
+| `modules/*.json` | `/usr/share/noctis/modules/` |
+| `branding/` | `/usr/share/noctis/branding/` |
+
+ISO additions: `/noctis.ks` (inst.ks) and `/noctis/` (`assistant/`, `payload.tar.zst`,
+`manifest.json`, `repos/`, `keys/`). Optional offline repository: ext4 GPT partition labelled
+`NOCTIS_REPO` on the same key, directory `noctis-repo/`, every RPM signature-checked at build.
+
+Login manager: **SDDM** (Fedora package, themeable in QML). The Plasma Login Manager 6.8 package
+ships no theme directory, so it cannot carry the requested welcome and profile animations.
 
 ## 9. Third-party sources (exhaustive list — anything else needs a docs/PROVENANCE.md entry)
 
