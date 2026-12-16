@@ -15,6 +15,8 @@ hl.env("QT_AUTO_SCREEN_SCALE_FACTOR", "1")
 hl.env("GDK_BACKEND", "wayland,x11,*")
 hl.env("ELECTRON_OZONE_PLATFORM_HINT", "auto")
 hl.env("MOZ_ENABLE_WAYLAND", "1")
+-- Dolphin builds its "open with" list from plasma-applications.menu; without the prefix it is empty.
+hl.env("XDG_MENU_PREFIX", "plasma-")
 
 -- The NVIDIA variables break other drivers, and on hybrid laptops they would force every
 -- program onto the discrete GPU. They are set only when all GPUs use the proprietary driver.

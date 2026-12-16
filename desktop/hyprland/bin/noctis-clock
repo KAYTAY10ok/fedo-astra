@@ -1,0 +1,77 @@
+#!/bin/bash
+# Big pixel clock for a terminal. Bash built-ins only: it wakes up once per minute and never forks.
+set -u
+
+# 3x5 glyphs, rows from top to bottom, one bit per pixel.
+declare -A glyphs=(
+  [0]="111 101 101 101 111" [1]="010 110 010 010 111" [2]="111 001 111 100 111" [3]="111 001 111 001 111"
+  [4]="101 101 111 001 001" [5]="111 100 111 001 111" [6]="111 100 111 101 111" [7]="111 001 001 001 001"
+  [8]="111 101 111 101 111" [9]="111 101 111 001 111" [:]="0 1 0 1 0"
+)
+
+restore() { printf '\e[?25h\e[?1049l'; }
+trap 'restore; exit 0' EXIT INT TERM HUP
+# An empty handler is enough: the signal interrupts "read", and the loop draws again.
+trap ':' WINCH
+printf '\e[?1049h\e[?25l'
+shopt -s checkwinsize
+
+draw() {
+  local now date width=0 height=5 scale index row bit glyph line pixels=() columns=${COLUMNS:-80} lines=${LINES:-24}
+  printf -v now '%(%H:%M)T' -1
+  printf -v date '%(%A %-d %B)T' -1
+
+  # One string of 0 and 1 per pixel row, with a one-pixel gap between glyphs.
+  for ((row = 0; row < height; row++)); do
+    line=''
+    for ((index = 0; index < ${#now}; index++)); do
+      read -ra glyph <<<"${glyphs[${now:index:1}]}"
+      line+=${line:+0}${glyph[row]}
+    done
+    pixels+=("$line")
+  done
+  width=${#pixels[0]}
+
+  # A half block is one column wide and half a line high, which is close to a square.
+  scale=$((columns * 78 / 100 / width))
+  bit=$(((lines - 3) * 2 * 80 / 100 / height))
+  ((bit < scale)) && scale=$bit
+  ((scale < 1)) && scale=1
+
+  local drawn_width=$((width * scale)) half_rows=$((height * scale)) text_rows top left half upper lower column buffer=''
+  text_rows=$(((half_rows + 1) / 2))
+  top=$(((lines - text_rows - 2) / 2))
+  left=$(((columns - drawn_width) / 2))
+  ((top < 0)) && top=0
+  ((left < 0)) && left=0
+
+  for ((half = 0; half < half_rows; half += 2)); do
+    upper=${pixels[half / scale]}
+    lower=''
+    ((half + 1 < half_rows)) && lower=${pixels[(half + 1) / scale]}
+    line=''
+    for ((column = 0; column < drawn_width; column++)); do
+      case "${upper:column / scale:1}${lower:column / scale:1}" in
+        11) line+='█' ;;
+        10 | 1) line+='▀' ;;
+        01) line+='▄' ;;
+        *) line+=' ' ;;
+      esac
+    done
+    buffer+="\e[$((top + half / 2 + 1));$((left + 1))H$line"
+  done
+  printf '\e[2J\e[97m%b\e[0m' "$buffer"
+  if ((top + text_rows + 2 <= lines && ${#date} <= columns)); then
+    printf '\e[%d;%dH\e[90m%s\e[0m' $((top + text_rows + 2)) $(((columns - ${#date}) / 2 + 1)) "$date"
+  fi
+}
+
+while true; do
+  # checkwinsize refreshes LINES and COLUMNS after an external command or a subshell only.
+  (:)
+  draw
+  printf -v second '%(%-S)T' -1
+  key=''
+  IFS= read -rsn1 -t $((60 - second)) key
+  [ "$key" = q ] && exit 0
+done

@@ -1,0 +1,11 @@
+[Unit]
+Description=Update the VPN servers known to the Noctis kill switch
+Documentation=file:///usr/share/doc/noctis/CONTRACTS.md
+After=NetworkManager.service
+
+[Service]
+Type=oneshot
+TimeoutStartSec=2min
+ExecStart=/usr/libexec/noctis/noctis-helper-boot network-event
+StandardOutput=null
+ProtectHome=yes

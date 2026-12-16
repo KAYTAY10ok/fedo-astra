@@ -8,4 +8,5 @@
     noctis-dim: {{fg_dim}};
     noctis-border: {{border}};
     noctis-danger: {{danger}};
+    font: "{{font_ui}} 11";
 }

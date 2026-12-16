@@ -1,0 +1,52 @@
+{
+  "policies": {
+    "DisableTelemetry": true,
+    "DisableFirefoxStudies": true,
+    "DisableRemoteImprovements": true,
+    "EnableTrackingProtection": {
+      "Value": true,
+      "Category": "strict",
+      "Locked": false
+    },
+    "HttpsOnlyMode": "enabled",
+    "Homepage": {
+      "URL": "about:home",
+      "Locked": false
+    },
+    "FirefoxHome": {
+      "Search": true,
+      "TopSites": true,
+      "SponsoredTopSites": false,
+      "Weather": false,
+      "Highlights": false,
+      "Stories": false,
+      "SponsoredStories": false,
+      "Locked": false
+    },
+    "FirefoxSuggest": {
+      "WebSuggestions": false,
+      "SponsoredSuggestions": false,
+      "OnlineEnabled": false,
+      "Locked": false
+    },
+    "UserMessaging": {
+      "ExtensionRecommendations": false,
+      "FeatureRecommendations": false,
+      "UrlbarInterventions": false,
+      "MoreFromMozilla": false,
+      "Locked": false
+    },
+    "ExtensionSettings": {
+      "uBlock0@raymondhill.net": {
+        "installation_mode": "allowed",
+        "private_browsing": true
+      }
+    },
+    "Preferences": {
+      "browser.search.suggest.enabled": {
+        "Value": false,
+        "Status": "default"
+      }
+    }
+  }
+}

@@ -133,5 +133,35 @@ ShellRoot {
         Osd {}
     }
 
+    OptionalSurface {
+        file: "widgets/WidgetLayer.qml"
+        wanted: ShellState.loaded && (Ui.editWidgets || ShellState.widgets.some(w => w.enabled !== false))
+        onFailed: Ui.editWidgets = false
+    }
+
+    OptionalSurface {
+        file: "controlcenter/ControlCenter.qml"
+        title: "Centre de contrôle"
+        wanted: Ui.settingsOpen
+        onFailed: Ui.settingsOpen = false
+    }
+
+    OptionalSurface {
+        file: "welcome/Welcome.qml"
+        title: "Bienvenue"
+        wanted: Ui.welcomeOpen
+        onFailed: Ui.welcomeOpen = false
+    }
+
+    // First session: the welcome window sets "welcomeDone" when the user is through with it.
+    Timer {
+        interval: 1500
+        running: Prefs.ready && ShellState.loaded
+        onTriggered: {
+            if (!Prefs.get("welcomeDone"))
+                Ui.welcomeOpen = true;
+        }
+    }
+
     Ipc {}
 }

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<zone>
+  <short>Noctis, local discovery</short>
+  <description>Zone "noctis" plus what finding printers and shared devices on a trusted local network needs. Used by the daily profile when LAN_DISCOVERY=yes.</description>
+  <service name="dhcpv6-client"/>
+  <service name="mdns"/>
+  <service name="ipp-client"/>
+  <forward/>
+</zone>

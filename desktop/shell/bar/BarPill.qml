@@ -31,7 +31,7 @@ Item {
 
         anchors.fill: parent
         radius: root.capsule ? height / 2 : Theme.radius - 2
-        color: root.capsule ? Theme.alpha(Theme.bg, Math.min(1, Prefs.get("panelOpacity") * 0.9)) : "transparent"
+        color: root.capsule ? Theme.alpha(Theme.bg, Math.min(1, Theme.panelOpacity * 0.9)) : "transparent"
         border.width: root.capsule ? 1 : 0
         border.color: root.active ? Theme.lineStrong : Theme.line
 

@@ -1,0 +1,17 @@
+[Unit]
+Description=Noctis security profile (services, radios, name resolution, indicators)
+Documentation=file:///usr/share/doc/noctis/CONTRACTS.md
+After=noctis-security.service dbus.service firewalld.service NetworkManager.service systemd-resolved.service systemd-rfkill.service
+
+# Applies the profile chosen in the installer at the first start, ends an emergency cut that a
+# reboot interrupted, and follows VPN changes made while the machine was off.
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=3min
+ExecStart=/usr/libexec/noctis/noctis-helper-boot late
+StandardOutput=null
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target

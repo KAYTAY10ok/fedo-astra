@@ -8,7 +8,7 @@ PopupSurface {
     id: root
 
     name: "quick"
-    cardWidth: 372
+    cardWidth: 396
     padding: 14
     Component.onCompleted: {
         Security.loadVpns();
@@ -172,6 +172,7 @@ PopupSurface {
 
                     IconButton {
                         size: 26
+                        iconSize: 18
                         icon: level.icon
                         tip: level.tip
                         onClicked: level.pressed()

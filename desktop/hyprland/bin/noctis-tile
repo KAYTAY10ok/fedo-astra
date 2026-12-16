@@ -1,0 +1,104 @@
+#!/bin/bash
+# noctis-tile <id>: opens one terminal of a layout preset (../sessions/*.json), in a window of
+# class "noctis-tile-<id>". "noctis-tile --inside <id>" is the part that runs in that terminal.
+set -u
+
+here=$(dirname "$(readlink -f "$0")")
+share=${here%/hypr/bin}
+config=${XDG_CONFIG_HOME:-$HOME/.config}
+generated=$config/noctis/generated/theme
+
+declare -A titles=(
+  [fetch]="Système" [system]="Ressources" [gpu]="Carte graphique"
+  [audio]="Audio" [matrix]="Matrice" [clock]="Horloge"
+)
+
+usage() {
+  printf 'Utilisation : noctis-tile %s\n' "$(IFS='|'; echo "${!titles[*]}")" >&2
+  exit 2
+}
+
+# The compositor resizes a tile several times while its neighbours open. Programs that choose
+# their layout once, at start, wait for the final size.
+settle() {
+  local last='' now same=0
+  for _ in {1..40}; do
+    now=$(stty size)
+    if [ "$now" = "$last" ]; then same=$((same + 1)); else same=0; fi
+    [ "$same" -ge 8 ] && break
+    last=$now
+    sleep 0.1
+  done
+}
+
+# A normal end closes the tile. A failure is explained, instead of a window that vanishes.
+keep() {
+  local name=$1 key status
+  while true; do
+    "$@"
+    status=$?
+    { [ "$status" -eq 0 ] || [ "$status" -gt 128 ]; } && exit 0
+    printf '\n  \e[1m%s\e[0m s'\''est arrêté (code %s).\n  \e[2mEntrée : relancer    q : fermer\e[0m\n' "$name" "$status"
+    IFS= read -rsn1 key || exit 0
+    [ "$key" = q ] && exit 0
+    clear
+  done
+}
+
+fetch() {
+  settle
+  if command -v fastfetch >/dev/null; then
+    if [ -r "$generated/fastfetch.jsonc" ]; then fastfetch --config "$generated/fastfetch.jsonc"; else fastfetch; fi
+  fi
+  exec "${SHELL:-/bin/bash}"
+}
+
+# btop shows an error instead of boxes that do not fit: pick the fullest preset of btop/tile.conf
+# that does (minimum sizes measured with btop 1.4.7).
+system() {
+  local lines columns preset=4
+  command -v btop >/dev/null || fetch
+  settle
+  read -r lines columns < <(stty size)
+  if ((columns >= 80 && lines >= 24)); then preset=0
+  elif ((columns >= 80 && lines >= 16)); then preset=1
+  elif ((columns >= 60 && lines >= 18)); then preset=2
+  elif ((columns >= 60 && lines >= 8)); then preset=3
+  fi
+  keep btop --config "$share/theme/btop/tile.conf" --preset "$preset"
+}
+
+gpu() {
+  if command -v nvtop >/dev/null && timeout 5 nvtop --snapshot 2>/dev/null | grep -q '"device_name"'; then
+    keep nvtop
+  fi
+  fetch
+}
+
+audio() {
+  command -v cava >/dev/null || fetch
+  if [ -r "$generated/cava.conf" ]; then keep cava -p "$generated/cava.conf"; else keep cava; fi
+}
+
+matrix() {
+  command -v cmatrix >/dev/null || fetch
+  keep cmatrix -b -u 7 -C white
+}
+
+clock() {
+  keep "$here/noctis-clock"
+}
+
+inside=false
+if [ "${1-}" = --inside ]; then inside=true; shift; fi
+id=${1-}
+if [ $# -ne 1 ] || [ -z "$id" ] || [ -z "${titles[$id]-}" ]; then usage; fi
+
+if $inside; then
+  "$id"
+else
+  # One kitty process serves every tile: six separate ones would cost six times the memory.
+  exec kitty --single-instance --instance-group noctis-tiles --directory "$HOME" \
+    --config "$config/kitty/kitty.conf" --config "$share/theme/kitty/tile.conf" \
+    --class "noctis-tile-$id" --title "${titles[$id]}" "$here/noctis-tile" --inside "$id"
+fi

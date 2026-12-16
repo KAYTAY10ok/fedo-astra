@@ -1,0 +1,22 @@
+Exceptions de sortie du profil « Réseau sécurisé »
+==================================================
+
+Ce profil n'autorise vers l'extérieur que le DNS, l'heure (NTP), HTTPS et les VPN.
+Pour autoriser autre chose, créez ici un fichier dont le nom finit par « .conf »
+(les autres fichiers, comme celui-ci, sont ignorés). Une règle par ligne :
+
+    protocole  port  [destination]
+
+  protocole    tcp, udp, icmp (ping) ou any (tout, destination obligatoire)
+  port         un port, un intervalle « 5000-5010 », ou « * »
+  destination  une adresse ou un réseau IP, jamais un nom ; absente = partout
+
+Exemples (fichier /etc/noctis/egress.d/maison.conf) :
+
+    tcp 22  192.168.1.10      # SSH vers mon serveur
+    tcp 631 192.168.1.0/24    # imprimantes du réseau local
+    tcp 993                   # courrier (IMAP chiffré)
+    icmp *                    # ping
+
+Après une modification :  noctis security apply secure-network
+Une seule ligne incorrecte refuse toute la liste, avec le numéro de la ligne.

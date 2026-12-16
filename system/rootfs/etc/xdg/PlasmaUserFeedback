@@ -1,0 +1,4 @@
+# 0 = no telemetry, which is also the KDE default. "[$i]" makes it immutable: the choice in
+# System Settings > User Feedback is greyed out. Remove the marker to decide per user.
+[Global][$i]
+FeedbackLevel=0

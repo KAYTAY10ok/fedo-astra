@@ -1,0 +1,24 @@
+-- Vos réglages personnels de Hyprland. Ce fichier est chargé en dernier : il a toujours raison sur
+-- les réglages de Noctis et du profil graphique, et aucune mise à jour ne le modifie.
+--
+-- Référence de l'API : /usr/share/hypr/stubs/hl.meta.lua      Après une modification : hyprctl reload
+-- Vérifier le fichier sans risque : noctis config validate
+--
+-- Exemples (retirez les deux tirets pour les activer) :
+--
+-- Écran : résolution, fréquence, position et échelle (noms : hyprctl monitors)
+-- hl.monitor({ output = "DP-1", mode = "2560x1440@144", position = "0x0", scale = 1 })
+--
+-- Clavier et souris
+-- hl.config({ input = { kb_layout = "ch", kb_variant = "fr", sensitivity = -0.2 } })
+--
+-- Un raccourci de plus, avec la description affichée dans la liste des raccourcis
+-- hl.bind("SUPER + T", hl.dsp.exec_cmd("thunderbird"), { description = "Ouvrir le courrier" })
+--
+-- Changer ou retirer un raccourci de Noctis : hl.unbind("SUPER + B")
+--
+-- Une règle de fenêtre : toujours ouvrir KeePassXC sur l'espace 9
+-- hl.window_rule({ name = "mot-de-passe", match = { class = "org.keepassxc.KeePassXC" }, workspace = "9 silent" })
+--
+-- Un programme lancé à l'ouverture de la session
+-- hl.on("hyprland.start", function() hl.exec_cmd("keepassxc") end)

@@ -10,6 +10,8 @@ HEX = re.compile(r"#[0-9a-fA-F]{6}")
 LAYOUTS = ("dwindle", "master", "scrolling", "monocle")
 ANIMATIONS = ("cinematic", "smooth", "snappy", "minimal", "off")
 PALETTES = ("mono", "wallpaper")
+# Accepted by Hyprland 0.57 for decoration.blur.variant.
+BLURS = ("kawase", "haze", "acrylic", "prism", "water", "aurora", "drops", "heat_shimmer", "fluid_jar", "ripple", "frost")
 
 
 def _control(text):
@@ -132,7 +134,7 @@ PROFILE = Table(
         inactive_opacity=Number(0.3, 1.0),
         fullscreen_opacity=Number(0.3, 1.0),
         terminal_opacity=Number(0.2, 1.0),
-        blur=Table(enabled=Flag(), size=Number(1, 20, integer=True), passes=Number(1, 6, integer=True), noise=Number(0, 1),
+        blur=Table(enabled=Flag(), variant=Choice(*BLURS), size=Number(1, 20, integer=True), passes=Number(1, 6, integer=True), noise=Number(0, 1),
                    contrast=Number(0, 2), brightness=Number(0, 2), vibrancy=Number(0, 1)),
         shadow=Table(enabled=Flag(), range=Number(0, 100, integer=True), render_power=Number(1, 4, integer=True)),
         animations=Choice(*ANIMATIONS),

@@ -42,8 +42,9 @@ PanelWindow {
     WlrLayershell.namespace: "noctis-popup"
     WlrLayershell.keyboardFocus: up ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
     Component.onCompleted: {
-        Hyprland.refreshToplevels();
+        // In this order: Quickshell 0.2 crashes on a window whose workspace it does not know yet.
         Hyprland.refreshWorkspaces();
+        Hyprland.refreshToplevels();
         up = Qt.binding(() => Ui.active === "overview");
     }
 
@@ -56,7 +57,7 @@ PanelWindow {
 
     Rectangle {
         anchors.fill: parent
-        color: Theme.alpha(Theme.bg, 0.55)
+        color: Theme.veil
         opacity: root.up ? 1 : 0
 
         Behavior on opacity {

@@ -44,7 +44,7 @@ PopupSurface {
 
             Card {
                 width: parent.width
-                height: 196
+                height: 212
 
                 Column {
                     anchors.centerIn: parent
@@ -106,29 +106,29 @@ PopupSurface {
 
             Card {
                 width: parent.width
-                height: 196
+                height: 212
 
                 Grid {
                     anchors.centerIn: parent
                     columns: 2
-                    columnSpacing: 24
+                    columnSpacing: 28
                     rowSpacing: 4
 
                     Gauge {
-                        size: 70
+                        size: 64
                         value: SysInfo.cpu
                         caption: "Processeur"
                     }
 
                     Gauge {
-                        size: 70
+                        size: 64
                         value: SysInfo.mem
                         caption: "Mémoire"
                     }
 
                     Gauge {
                         visible: SysInfo.cpuTemp !== null
-                        size: 70
+                        size: 64
                         value: SysInfo.cpuTemp ? SysInfo.cpuTemp.value / 100 : 0
                         text: SysInfo.cpuTemp ? Math.round(SysInfo.cpuTemp.value) + "°" : ""
                         caption: "Température"
@@ -136,25 +136,25 @@ PopupSurface {
 
                     Gauge {
                         visible: SysInfo.cpuTemp === null && SysInfo.gpu !== null && SysInfo.gpu.usage !== null
-                        size: 70
+                        size: 64
                         value: SysInfo.gpu && SysInfo.gpu.usage !== null ? SysInfo.gpu.usage : 0
                         caption: "Graphique"
                     }
 
                     Gauge {
                         visible: SysInfo.cpuTemp === null && SysInfo.gpu === null
-                        size: 70
+                        size: 64
                         value: Math.min(1, SysInfo.loadAverage[0] / Math.max(1, SysInfo.cpuCores.length))
                         text: SysInfo.loadAverage[0].toFixed(1).replace(".", ",")
                         caption: "Charge"
                     }
 
                     Gauge {
-                        readonly property var root: SysInfo.mounts.find(m => m.target === "/") || SysInfo.mounts[0] || null
+                        readonly property var disk: SysInfo.mounts.find(m => m.target === "/") || SysInfo.mounts[0] || null
 
-                        visible: root !== null
-                        size: 70
-                        value: root ? root.used / root.size : 0
+                        visible: disk !== null
+                        size: 64
+                        value: disk ? disk.used / disk.size : 0
                         caption: "Disque"
                     }
                 }

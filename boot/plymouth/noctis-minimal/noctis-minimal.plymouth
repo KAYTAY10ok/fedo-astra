@@ -1,0 +1,13 @@
+[Plymouth Theme]
+Name=Noctis Minimal
+Description=Static logo and disk passphrase prompt, nothing else is drawn
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/noctis-minimal
+ScriptFile=/usr/share/plymouth/themes/noctis-minimal/noctis-minimal.script
+ConsoleLogBackgroundColor=0x000000
+ConsoleLogTextColor=0xd8d8d8
+
+[script-env-vars]
+BrandName=Noctis

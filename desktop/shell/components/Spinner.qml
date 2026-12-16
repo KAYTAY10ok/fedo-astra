@@ -29,7 +29,7 @@ Shape {
     }
 
     RotationAnimation on rotation {
-        running: root.visible
+        running: root.visible && Theme.animated
         from: 0
         to: 360
         duration: 900

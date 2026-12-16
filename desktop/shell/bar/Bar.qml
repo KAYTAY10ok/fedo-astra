@@ -64,7 +64,7 @@ PanelWindow {
         Rectangle {
             anchors.fill: parent
             visible: !root.floating
-            color: Theme.alpha(Theme.bg, root.minimal ? Prefs.get("panelOpacity") * 0.6 : Prefs.get("panelOpacity"))
+            color: Theme.alpha(Theme.bg, root.minimal ? Theme.panelOpacity * (Theme.dark ? 0.7 : 0.92) : Theme.panelOpacity)
 
             Rectangle {
                 width: parent.width

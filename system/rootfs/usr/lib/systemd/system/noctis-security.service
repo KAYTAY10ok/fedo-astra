@@ -1,0 +1,27 @@
+[Unit]
+Description=Noctis packet filters (outbound policy, VPN kill switch)
+Documentation=file:///usr/share/doc/noctis/CONTRACTS.md
+DefaultDependencies=no
+RequiresMountsFor=/etc/noctis /var/lib/noctis
+After=systemd-tmpfiles-setup.service systemd-modules-load.service
+Before=network-pre.target NetworkManager.service shutdown.target
+Wants=network-pre.target
+Conflicts=shutdown.target
+
+# Boot and network are treated differently on purpose. The boot only "wants" this unit and waits at
+# most 20 seconds for it, so a damaged file can never keep anybody out of the machine. The network
+# fails closed: when the kill switch must be on and its rules cannot be loaded, the loader blocks
+# everything except loopback, and when nft itself is unusable it tells NetworkManager to leave
+# every device alone until the owner turns the kill switch off or repairs the system.
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=20s
+ExecStart=-/usr/libexec/noctis/noctis-firewall-load
+ExecStart=/usr/libexec/noctis/noctis-helper-boot early
+StandardOutput=null
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target
+Also=noctis-security-late.service noctis-killswitch.path

@@ -1,0 +1,67 @@
+/* Noctis theme for rofi, read-only and replaced by updates. Colours: neutral values first, then the
+   palette of the active graphics profile. */
+* {
+    noctis-bg: #0b0b0cc7;
+    noctis-surface: #1b1b1eb3;
+    noctis-selected: #d8d8d8;
+    noctis-selected-fg: #0b0b0c;
+    noctis-fg: #ededed;
+    noctis-dim: #a6a6ad;
+    noctis-border: #3a3a40;
+    noctis-danger: #ff5f5f;
+    font: "Inter 11";
+}
+
+?import "~/.config/noctis/generated/theme/rofi.rasi"
+
+* {
+    background-color: transparent;
+    text-color: @noctis-fg;
+    border-color: @noctis-border;
+    margin: 0;
+    padding: 0;
+    spacing: 0;
+}
+
+window {
+    location: center;
+    anchor: center;
+    width: 620px;
+    border: 1px;
+    border-radius: 12px;
+    background-color: @noctis-bg;
+}
+
+mainbox { padding: 14px; spacing: 12px; children: [ inputbar, message, listview, mode-switcher ]; }
+
+inputbar {
+    padding: 11px 14px;
+    spacing: 10px;
+    border: 1px;
+    border-radius: 8px;
+    background-color: @noctis-surface;
+    children: [ prompt, entry, num-filtered-rows ];
+}
+prompt { text-color: @noctis-dim; }
+entry { placeholder: "Rechercher"; placeholder-color: @noctis-dim; cursor: text; }
+num-filtered-rows { text-color: @noctis-dim; }
+
+message { padding: 10px 14px; border-radius: 8px; background-color: @noctis-surface; }
+textbox { text-color: @noctis-dim; }
+
+listview { lines: 8; columns: 1; spacing: 4px; fixed-height: false; dynamic: true; scrollbar: false; }
+
+element { padding: 9px 12px; spacing: 12px; border-radius: 8px; cursor: pointer; }
+element normal.normal, element alternate.normal { background-color: transparent; text-color: @noctis-fg; }
+element normal.urgent, element alternate.urgent { background-color: transparent; text-color: @noctis-danger; }
+element normal.active, element alternate.active { background-color: @noctis-surface; text-color: @noctis-fg; }
+element selected.normal, element selected.active { background-color: @noctis-selected; text-color: @noctis-selected-fg; }
+element selected.urgent { background-color: @noctis-danger; text-color: @noctis-selected-fg; }
+element-icon { size: 24px; vertical-align: 0.5; cursor: inherit; }
+element-text { text-color: inherit; vertical-align: 0.5; highlight: bold; cursor: inherit; }
+
+mode-switcher { spacing: 6px; }
+button { padding: 7px 12px; border-radius: 8px; text-color: @noctis-dim; cursor: pointer; }
+button selected { background-color: @noctis-surface; text-color: @noctis-fg; }
+
+error-message { padding: 18px; background-color: @noctis-bg; text-color: @noctis-danger; }

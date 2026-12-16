@@ -40,7 +40,7 @@ PanelWindow {
 
     Rectangle {
         anchors.fill: parent
-        color: Theme.alpha(Theme.bg, 0.62)
+        color: Theme.veil
         opacity: root.up ? 1 : 0
 
         Behavior on opacity {

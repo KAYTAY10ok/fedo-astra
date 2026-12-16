@@ -6,7 +6,7 @@ import signal
 from pathlib import Path
 
 from . import branding, color, paths, state, util
-from .errors import NoctisError
+from .errors import NoctisError, UsageError
 
 MONO = {
     "dark": {"bg": "#0b0b0c", "bg_alt": "#141416", "surface": "#1b1b1e", "surface_alt": "#242428",
@@ -99,7 +99,7 @@ def effective(profile, document=None):
         for key in ("scheme", "palette", "accent"):
             if key in override:
                 settings[key] = override[key]
-        if "palette" in override and "accent" not in override:
+        if settings["palette"] == "wallpaper" and "accent" not in override:
             settings.pop("accent", None)
     if settings["scheme"] not in MONO:
         settings["scheme"] = "dark"
@@ -113,6 +113,9 @@ def tokens_for(profile, wallpaper_path, document=None):
     radius = int((profile.get("hyprland") or {}).get("rounding", 8))
     if settings["palette"] == "wallpaper" and wallpaper_path:
         from . import media
+        chosen = (document["theme"].get(profile["id"]) or {}).get("image")
+        if isinstance(chosen, str) and media.kind(chosen):
+            wallpaper_path = chosen
         accent = settings.get("accent") if "accent" in (document["theme"].get(profile["id"]) or {}) else None
         try:
             roles = extract(media.preview(wallpaper_path), settings["scheme"])
@@ -120,6 +123,29 @@ def tokens_for(profile, wallpaper_path, document=None):
         except NoctisError as error:
             return mono(settings["scheme"], settings.get("accent"), radius), [error.message]
     return mono(settings["scheme"], settings.get("accent"), radius), []
+
+
+def choose(document, profile_id, **changes):
+    """Record the user's theme choices for one profile. A value of None forgets a choice."""
+    override = document["theme"].setdefault(profile_id, {})
+    for key, value in changes.items():
+        if value is None:
+            override.pop(key, None)
+        else:
+            override[key] = value
+    if not override:
+        del document["theme"][profile_id]
+
+
+def check_accent(value):
+    value = value.strip().lower()
+    if re.fullmatch(r"#?[0-9a-f]{3}", value):
+        value = "#" + "".join(char * 2 for char in value.lstrip("#"))
+    if re.fullmatch(r"[0-9a-f]{6}", value):
+        value = f"#{value}"
+    if not re.fullmatch(r"#[0-9a-f]{6}", value):
+        raise UsageError("Couleur attendue au format #rrggbb.")
+    return value
 
 
 # Templates ------------------------------------------------------------------------------------

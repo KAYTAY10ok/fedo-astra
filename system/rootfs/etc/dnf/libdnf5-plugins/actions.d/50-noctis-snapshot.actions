@@ -1,0 +1,5 @@
+# Btrfs snapshots around every DNF transaction, so that an update can be undone.
+# Format: man libdnf5-actions. An error is logged and never blocks the transaction.
+# "noctis backup list" shows the snapshots; to stop creating them, delete the two lines below.
+pre_transaction:::enabled=host-only:/usr/lib/noctis/dnf-snapshot pre ${pid}
+post_transaction:::enabled=host-only:/usr/lib/noctis/dnf-snapshot post ${tmp.noctis_snapshot}

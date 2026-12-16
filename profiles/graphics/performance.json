@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "performance",
+  "name": "Ultra Performance",
+  "description": "Toute la puissance aux programmes et au jeu : ni flou, ni ombre, ni animation, ni fond animé, ni widget. Les réglages de sécurité ne changent pas.",
+  "extends": null,
+  "hyprland": {
+    "layout": "dwindle",
+    "gaps_in": 2,
+    "gaps_out": 4,
+    "border_size": 1,
+    "rounding": 0,
+    "active_opacity": 1.0,
+    "inactive_opacity": 1.0,
+    "fullscreen_opacity": 1.0,
+    "terminal_opacity": 1.0,
+    "blur": {"enabled": false, "size": 1, "passes": 1, "noise": 0.0, "contrast": 1.0, "brightness": 0.9, "vibrancy": 0.0},
+    "shadow": {"enabled": false, "range": 0, "render_power": 1},
+    "animations": "off",
+    "dim_inactive": false,
+    "float_by_default": false
+  },
+  "shell": {
+    "bar": {"enabled": true, "style": "fixed", "position": "top", "autohide": false},
+    "dock": {"enabled": false, "autohide": true, "size": 44, "position": "bottom"},
+    "widgets": [],
+    "animations": false,
+    "monitor_refresh_ms": 5000
+  },
+  "wallpaper": {
+    "path": "/usr/share/noctis/wallpapers/noctis-graphite.png",
+    "fps_limit": 15,
+    "pause_when_covered": true
+  },
+  "theme": {
+    "scheme": "dark",
+    "palette": "mono",
+    "accent": "#d8d8d8"
+  },
+  "session": {
+    "layout_preset": null,
+    "autostart": []
+  }
+}

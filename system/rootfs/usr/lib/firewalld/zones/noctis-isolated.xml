@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<zone target="DROP">
+  <short>Noctis, isolated virtual machines</short>
+  <description>Virtual network without any route to the outside: guests only get an address from this computer.</description>
+  <service name="dhcp"/>
+</zone>

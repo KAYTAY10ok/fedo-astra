@@ -1,0 +1,4 @@
+# Do not add the weekly "countme" age bucket to metadata requests, for any repository, whatever
+# its file says. Mirrors still see an ordinary download: IP address, release and architecture.
+[*]
+countme=0

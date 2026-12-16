@@ -1,0 +1,24 @@
+#!/bin/bash
+# noctis-run <message> <noctis arguments...>: runs a noctis command from a shortcut and tells the
+# result in a notification. The message is shown on success, the reason reported by noctis on failure.
+set -u
+
+[ $# -ge 2 ] || { printf 'Utilisation : noctis-run <message> <commande noctis...>\n' >&2; exit 2; }
+message=$1
+shift
+
+tell() {
+  command -v notify-send >/dev/null || return 0
+  notify-send --app-name=Noctis --icon="$1" --urgency="$2" \
+    --hint=string:x-canonical-private-synchronous:noctis-run "$3" "${4-}"
+}
+
+answer=$(noctis "$@" --json 2>&1)
+status=$?
+reason=$(jq -r 'if type == "object" then (.error // .message // empty) else empty end' <<<"$answer" 2>/dev/null)
+case $status in
+  0) tell emblem-default normal "$message" ;;
+  3) tell dialog-password normal "Autorisation refusée" "$message" ;;
+  *) tell dialog-error critical "Échec : $message" "${reason:-$(tail -n 1 <<<"$answer")}" ;;
+esac
+exit "$status"

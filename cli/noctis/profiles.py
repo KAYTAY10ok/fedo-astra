@@ -2,7 +2,6 @@
 import copy
 import json
 import re
-import shutil
 from pathlib import Path
 
 from . import paths, schema, state, util
@@ -151,6 +150,70 @@ def delete(identifier):
         state.save(document)
 
 
+def _user_document(identifier):
+    if is_builtin(check_id(identifier)):
+        raise NoctisError(f"« {identifier} » est un profil intégré : dupliquez-le d'abord (noctis profile new <id> --from {identifier}).")
+    return read(identifier)
+
+
+def _parse_value(text):
+    """JSON, or a bare word taken as text so that "dark" needs no double quoting in a shell."""
+    try:
+        return schema.parse(text)
+    except ValueError:
+        return text
+
+
+def _assign(document, where, value):
+    """Set one dotted path. null removes the key: the value of the parent profile comes back."""
+    names = where.split(".")
+    if not all(re.fullmatch(r"[A-Za-z0-9_-]{1,48}", name) for name in names):
+        raise UsageError(f"Chemin non valide : {where!r}")
+    if names[0] in ("id", "schema"):
+        raise UsageError(f"« {names[0]} » ne peut pas être modifié.")
+    target = document
+    for position, name in enumerate(names[:-1]):
+        if isinstance(target, list):
+            if not name.isdigit() or int(name) >= len(target):
+                raise UsageError(f"{'.'.join(names[:position + 1])} : élément inexistant")
+            target = target[int(name)]
+        elif isinstance(target, dict):
+            target = target.setdefault(name, {})
+        if not isinstance(target, (dict, list)):
+            raise UsageError(f"{'.'.join(names[:position + 1])} n'est pas un groupe de réglages")
+    name = names[-1]
+    if isinstance(target, list):
+        if not name.isdigit() or int(name) >= len(target):
+            raise UsageError(f"{where} : élément inexistant")
+        target[int(name)] = value
+    elif value is None and where not in ("session.layout_preset", "extends"):
+        target.pop(name, None)
+    else:
+        target[name] = value
+
+
+def set_values(identifier, pairs):
+    """Change settings of a user profile. Returns (new document, previous document)."""
+    previous = _user_document(identifier)
+    document = copy.deepcopy(previous)
+    for where, text in pairs:
+        _assign(document, where, _parse_value(text) if isinstance(text, str) else text)
+    errors = schema.validate(document)
+    if errors:
+        raise UsageError(f"Réglage refusé : {errors[0]}", errors=errors)
+    _write_user(document)
+    try:
+        resolve(identifier)
+    except NoctisError:
+        _write_user(previous)
+        raise
+    return document, previous
+
+
+def rename(identifier, name):
+    return set_values(identifier, [("name", json.dumps(" ".join(name.split())))])[0]
+
+
 def export(identifier, target):
     """Write a self-contained copy (inheritance flattened)."""
     document = dict(resolve(identifier), extends=None)
@@ -225,6 +288,3 @@ def import_file(source, allow_autostart=False, force=False, identifier=None):
         raise
     return document, dropped, warnings
 
-
-def copy_tree(source, target):
-    shutil.copytree(source, target, symlinks=True)

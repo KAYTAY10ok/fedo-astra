@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "mono",
+  "name": "Cyberpunk monochrome",
+  "description": "Noir, blanc et gris. Le bureau se compose de tuiles de terminal aux bords fins : carte graphique et ressources à gauche, matrice, horloge en pixels et visualiseur audio à droite.",
+  "extends": null,
+  "hyprland": {
+    "layout": "dwindle",
+    "gaps_in": 4,
+    "gaps_out": 10,
+    "border_size": 1,
+    "rounding": 8,
+    "active_opacity": 0.9,
+    "inactive_opacity": 0.75,
+    "fullscreen_opacity": 1.0,
+    "terminal_opacity": 0.75,
+    "blur": {"enabled": true, "size": 7, "passes": 3, "noise": 0.02, "contrast": 0.95, "brightness": 0.82, "vibrancy": 0.0},
+    "shadow": {"enabled": true, "range": 12, "render_power": 3},
+    "animations": "smooth",
+    "dim_inactive": false,
+    "float_by_default": false
+  },
+  "shell": {
+    "bar": {"enabled": true, "style": "floating", "position": "top", "autohide": false},
+    "dock": {"enabled": false, "autohide": true, "size": 48, "position": "bottom"},
+    "widgets": [
+      {"id": "clock-big", "enabled": true, "monitor": "*", "x": 0.3, "y": 0.3, "w": 0.4, "h": 0.22, "config": {}},
+      {"id": "visualizer", "enabled": true, "monitor": "*", "x": 0.3, "y": 0.8, "w": 0.4, "h": 0.13, "config": {}}
+    ],
+    "animations": true,
+    "monitor_refresh_ms": 1000
+  },
+  "wallpaper": {
+    "path": "/usr/share/noctis/wallpapers/noctis-ridges.png",
+    "fps_limit": 30,
+    "pause_when_covered": true
+  },
+  "theme": {
+    "scheme": "dark",
+    "palette": "mono",
+    "accent": "#e6e6e6"
+  },
+  "session": {
+    "layout_preset": "mono-desk",
+    "autostart": []
+  }
+}

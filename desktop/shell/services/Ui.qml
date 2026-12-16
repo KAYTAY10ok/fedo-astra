@@ -26,9 +26,14 @@ Singleton {
         return Quickshell.screens.find(s => s.name === name) || Quickshell.screens[0] || null;
     }
 
+    // Asks the bar where the indicator of a popup is, for popups opened with the keyboard.
+    signal locate(string name)
+
     function open(name: string, onScreen: var, x: real): void {
         screen = onScreen || focusedScreen;
         anchorX = x === undefined || isNaN(x) ? -1 : x;
+        if (anchorX < 0)
+            locate(name);
         active = name;
     }
 

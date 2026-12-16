@@ -6,6 +6,7 @@ import os
 import shutil
 import signal
 import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -160,3 +161,53 @@ def human_size(value):
         if value < 1024 or unit == "Gio":
             return f"{value:.0f} {unit}" if unit == "o" else f"{value:.1f} {unit}"
         value /= 1024
+
+
+def stream(command, env=None):
+    """Run a program whose progress (stderr) the user must see. Its stdout is captured."""
+    sys.stderr.flush()
+    try:
+        return subprocess.run([str(part) for part in command], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True,
+                              encoding="utf-8", errors="replace", env=env)
+    except FileNotFoundError:
+        return subprocess.CompletedProcess(command, 127, "", f"{command[0]} : programme introuvable")
+    except PermissionError as error:
+        return subprocess.CompletedProcess(command, 126, "", str(error))
+
+
+def chatter(command, env=None):
+    """Like stream(), for programs that write their progress to stdout: everything goes to stderr,
+    because stdout is reserved for the JSON document. Returns the exit code."""
+    sys.stderr.flush()
+    try:
+        return subprocess.run([str(part) for part in command], stdin=subprocess.DEVNULL, stdout=2, env=env).returncode
+    except FileNotFoundError:
+        return 127
+    except PermissionError:
+        return 126
+
+
+def progress(message):
+    print(message, file=sys.stderr, flush=True)
+
+
+def last_line(text, default=""):
+    lines = [line.strip() for line in (text or "").splitlines() if line.strip()]
+    return lines[-1] if lines else default
+
+
+def confirm(question):
+    """Ask on the terminal. False when nobody can answer."""
+    if not (sys.stdin.isatty() and sys.stderr.isatty()):
+        return False
+    print(f"{question} [o/N] ", end="", file=sys.stderr, flush=True)
+    return sys.stdin.readline().strip().lower() in ("o", "oui", "y", "yes")
+
+
+def interactive(command):
+    """Run a program that talks to the user directly; stdout stays reserved for the JSON document."""
+    sys.stderr.flush()
+    try:
+        return subprocess.run([str(part) for part in command], stdout=2).returncode
+    except FileNotFoundError:
+        return 127

@@ -1,0 +1,60 @@
+#!/usr/bin/bash
+# Noctis additions to grub.cfg: Ultra Performance entry, firmware entry, HiDPI theme variant.
+# Called by grub2-mkconfig, which exports the variables of /etc/default/grub.
+set -e
+
+pkgdatadir=${pkgdatadir:-/usr/share/grub}
+. "$pkgdatadir/grub-mkconfig_lib"
+
+# --- Ultra Performance: same kernel and arguments as the default entry --------------------------
+if /usr/libexec/noctis/noctis-boot-entry update >&2; then
+  gettext_printf "Adding Noctis Ultra Performance entry\n" >&2
+fi
+# The file is read at boot, so kernel updates do not need a new grub.cfg.
+cat << 'EOF'
+if [ -f ${config_directory}/noctis-performance.cfg ]; then
+  source ${config_directory}/noctis-performance.cfg
+elif [ -z "${config_directory}" -a -f $prefix/noctis-performance.cfg ]; then
+  source $prefix/noctis-performance.cfg
+fi
+EOF
+
+# --- Firmware settings --------------------------------------------------------------------------
+# Fedora's 30_uefi-firmware already provides it, without an icon. Ours takes over when that script
+# is disabled (chmod -x), so there is never a duplicate.
+if [[ ! -x /etc/grub.d/30_uefi-firmware ]]; then
+  cat << 'EOF'
+if [ "$grub_platform" = "efi" ]; then
+  if fwsetup --is-supported; then
+    menuentry 'Paramètres du firmware (UEFI)' --class uefi-firmware --class firmware --id uefi-firmware {
+      fwsetup
+    }
+  fi
+fi
+EOF
+fi
+
+# --- HiDPI theme --------------------------------------------------------------------------------
+# GRUB cannot compare resolutions at boot: use the native height of the connected panels.
+panel_height() {
+  local connector mode best=0
+  for connector in /sys/class/drm/card*-*; do
+    [[ "$(cat "$connector/status" 2> /dev/null)" == connected ]] || continue
+    read -r mode < "$connector/modes" || continue
+    mode=${mode#*x}
+    mode=${mode%%[!0-9]*}
+    ((${mode:-0} > best)) && best=$mode
+  done 2> /dev/null
+  echo "$best"
+}
+
+hidpi="${GRUB_THEME%/*}/hidpi/theme.txt"
+if [[ -n "$GRUB_THEME" && "$GRUB_THEME" == */themes/noctis/theme.txt && -f "$hidpi" ]] && is_path_readable_by_grub "$hidpi" \
+  && [[ "$(panel_height)" -ge 1800 ]]; then
+  echo "Found HiDPI theme: $hidpi" >&2
+  prepare_grub_to_access_device_with_variable noctis_theme "$(grub2-probe --target=device "$hidpi")"
+  cat << EOF
+set theme=(\$noctis_theme)$(make_system_path_relative_to_its_root "$hidpi")
+export theme
+EOF
+fi

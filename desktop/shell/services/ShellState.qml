@@ -19,15 +19,16 @@ Singleton {
     readonly property var bar: ({
         enabled: pick("bar.enabled", true),
         style: pick("bar.style", "floating"),
-        position: pick("bar.position", "top"),
+        position: pick("bar.position", "top") === "bottom" ? "bottom" : "top",
         autohide: pick("bar.autohide", false),
-        center: pick("bar.center", "clock")
+        // What sits in the middle: "clock" or "workspaces". The mono look centres the workspaces.
+        center: Prefs.get("barCenter") || pick("bar.center", /^mono\b/.test(profileId) || file.extends === "mono" ? "workspaces" : "clock")
     })
     readonly property var dock: ({
         enabled: pick("dock.enabled", true),
         autohide: pick("dock.autohide", false),
         size: pick("dock.size", 48),
-        position: pick("dock.position", "bottom")
+        position: ["left", "right"].includes(pick("dock.position", "bottom")) ? pick("dock.position", "bottom") : "bottom"
     })
     readonly property var widgets: pick("widgets", [])
     readonly property bool animations: pick("animations", true)

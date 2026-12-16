@@ -1,111 +1,118 @@
-"""Row-parallel float rasteriser and the bridge to ImageMagick."""
-import functools
+"""Image helpers: blur, resampling, dithered palette PNG output, ImageMagick and rsvg bridges."""
 import multiprocessing
 import os
-import random
+import struct
 import subprocess
-import sys
-from array import array
+import zlib
 
-JOBS = max(1, os.cpu_count() or 1)
+import numpy as np
 
-
-def magick(*args, stdin=None):
-    """Run ImageMagick and return stdout."""
-    done = subprocess.run(["magick", *map(str, args)], input=stdin, capture_output=True)
-    if done.returncode:
-        raise RuntimeError("magick " + " ".join(map(str, args)) + "\n" + done.stderr.decode())
-    return done.stdout
+F = np.float32
+JOBS = max(1, min(6, (os.cpu_count() or 2) // 2))
 
 
-def svg_to_png(svg_text, out, width, height):
-    subprocess.run(
-        ["rsvg-convert", "--unlimited", "-w", str(width), "-h", str(height), "-o", str(out)],
-        input=svg_text.encode(), check=True,
-    )
-
-
-def parallel(func, items, chunk=None):
-    """Ordered map over a process pool. `func` must be picklable (a module-level partial)."""
+def parallel(func, items):
+    """Ordered map over a process pool. `func` must be picklable."""
     items = list(items)
-    if JOBS == 1:
+    if JOBS == 1 or len(items) < 2:
         return [func(i) for i in items]
-    ctx = multiprocessing.get_context("fork")
-    with ctx.Pool(JOBS) as pool:
-        return pool.map(func, items, chunk or max(1, len(items) // (JOBS * 8)))
+    with multiprocessing.get_context("fork").Pool(min(JOBS, len(items))) as pool:
+        return pool.map(func, items, 1)
 
 
-def to_u16(values):
-    return array("H", [0 if v <= 0 else 65535 if v >= 1 else int(v * 65535) for v in values])
+def grid(width, height):
+    """Pixel-centre coordinates as fractions of the HEIGHT (so shapes keep their aspect)."""
+    y, x = np.mgrid[0:height, 0:width].astype(F)
+    return (x + F(0.5)) / height, (y + F(0.5)) / height
 
 
-def write_pgm16(path, width, height, rows):
-    """`rows` is an iterable of array('H'); PGM is big-endian."""
-    with open(path, "wb") as out:
-        out.write(f"P5\n{width} {height}\n65535\n".encode())
-        for row in rows:
-            if sys.byteorder == "little":
-                row = array("H", row)
-                row.byteswap()
-            out.write(row.tobytes())
+def blur(image, sigma, sigma_y=None):
+    """Gaussian blur in the frequency domain, with mirrored borders."""
+    sigma_y = sigma if sigma_y is None else sigma_y
+    py = min(image.shape[0] - 1, int(3 * sigma_y) + 1)
+    px = min(image.shape[1] - 1, int(3 * sigma) + 1)
+    padded = np.pad(image, ((py, py), (px, px)), mode="reflect")
+    h, w = padded.shape
+    ky = np.exp(-2 * (np.pi * sigma_y * np.fft.fftfreq(h)) ** 2).astype(F)[:, None]
+    kx = np.exp(-2 * (np.pi * sigma * np.fft.rfftfreq(w)) ** 2).astype(F)[None, :]
+    out = np.fft.irfft2(np.fft.rfft2(padded) * ky * kx, s=(h, w)).astype(F)
+    return out[py:py + image.shape[0], px:px + image.shape[1]]
 
 
-def read_gray16(path, *ops):
-    """Return (width, height, bytes) after optional ImageMagick operations."""
-    width, height = map(int, magick(path, *ops, "-format", "%w %h", "info:").split())
-    raw = magick(path, *ops, "-colorspace", "Gray", "-depth", "16", "-endian", "LSB", "gray:-")
-    return width, height, raw
+def glow(image, sigma, down=4):
+    """Wide blur computed on a reduced copy."""
+    h, w = image.shape
+    h2, w2 = h // down * down, w // down * down
+    small = image[:h2, :w2].reshape(h2 // down, down, w2 // down, down).mean((1, 3))
+    return resize(blur(small, sigma / down), w, h)
 
 
-_FRAME = {}
+def resize(image, width, height):
+    """Bilinear resampling that keeps pixel centres aligned."""
+    h, w = image.shape
+    y = np.clip((np.arange(height) + 0.5) * h / height - 0.5, 0, h - 1)
+    x = np.clip((np.arange(width) + 0.5) * w / width - 0.5, 0, w - 1)
+    y0, x0 = np.minimum(y.astype(int), h - 2), np.minimum(x.astype(int), w - 2)
+    fy, fx = (y - y0).astype(F)[:, None], (x - x0).astype(F)[None, :]
+    rows = image[:, x0] * (1 - fx) + image[:, x0 + 1] * fx
+    return (rows[y0] * (1 - fy) + rows[y0 + 1] * fy).astype(F)
 
 
-def _quantise(grain, seed, y):
-    width, raw = _FRAME["width"], _FRAME["raw"]
-    row = array("H")
-    row.frombytes(raw[y * width * 2:(y + 1) * width * 2])
-    rand = random.Random(seed * 1_000_003 + y).random
-    out = bytearray(width)
-    for x, value in enumerate(row):
-        # Triangular noise: one LSB removes banding, `grain` adds film texture on top.
-        level = value / 257.0 + (rand() - rand()) * grain
-        out[x] = 0 if level < 0 else 255 if level > 255 else int(level + 0.5)
-    return bytes(out)
+def shoulder(image, start=0.75):
+    """Compress highlights smoothly into [start, 1) instead of clipping them."""
+    over = np.maximum(image - start, 0) / (1 - start)
+    return np.where(image > start, start + (1 - start) * (1 - np.exp(-over)), image).astype(F)
 
 
-def finish(source, target, shadows, highlights, grain=1.0, seed=1, ops=()):
-    """Quantise a 16-bit master to an 8-bit indexed PNG with a two-tone palette.
-
-    The palette carries the (barely perceptible) tint, so a toned image costs the same as a
-    plain grayscale one.
-    """
-    width, height, raw = read_gray16(source, *ops)
-    _FRAME.update(width=width, raw=raw)
-    rows = parallel(functools.partial(_quantise, grain, seed), range(height))
-    palette = bytearray()
-    for i in range(256):
-        t = i / 255
-        for lo, hi in zip(shadows, highlights):
-            palette.append(min(255, max(0, round(i + lo * (1 - t) * min(1, i / 24) + hi * t))))
-    write_png(target, width, height, rows, bytes(palette))
+def quantise(image, grain, seed):
+    """8-bit levels with triangular noise: one LSB removes banding, more adds film texture."""
+    rng = np.random.default_rng(seed)
+    noise = rng.random(image.shape, F) - rng.random(image.shape, F)
+    return np.clip(image * 255 + noise * F(grain) + F(0.5), 0, 255).astype(np.uint8)
 
 
-def write_png(target, width, height, rows, palette):
-    import struct
-    import zlib
+def tone_palette(shadows, highlights):
+    """256-entry RGB ramp carrying a barely perceptible tint, given as channel offsets."""
+    t = np.arange(256) / 255
+    ramp = np.zeros((256, 3), np.uint8)
+    for c in range(3):
+        value = np.arange(256) + shadows[c] * (1 - t) * np.minimum(1, t * 10) + highlights[c] * t
+        ramp[:, c] = np.clip(np.round(value), 0, 255)
+    return ramp
+
+
+def write_png(target, indices, palette):
+    """Indexed PNG: a toned image costs the same as a plain grayscale one."""
+    height, width = indices.shape
 
     def chunk(tag, data):
         body = tag + data
         return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
 
-    packer = zlib.compressobj(9, zlib.DEFLATED, 15, 9, zlib.Z_FILTERED)
-    data = bytearray()
-    for row in rows:
-        data += packer.compress(b"\x00" + row)
-    data += packer.flush()
+    raw = np.zeros((height, width + 1), np.uint8)
+    raw[:, 1:] = indices
+    data = zlib.compressobj(9, zlib.DEFLATED, 15, 9, zlib.Z_FILTERED)
+    packed = data.compress(raw.tobytes()) + data.flush()
     with open(target, "wb") as out:
         out.write(b"\x89PNG\r\n\x1a\n")
         out.write(chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 3, 0, 0, 0)))
-        out.write(chunk(b"PLTE", palette))
-        out.write(chunk(b"IDAT", bytes(data)))
+        out.write(chunk(b"PLTE", palette.tobytes()))
+        out.write(chunk(b"IDAT", packed))
         out.write(chunk(b"IEND", b""))
+
+
+def finish(image, target, shadows=(0, 0, 0), highlights=(0, 0, 0), grain=1.0, seed=1):
+    write_png(target, quantise(image, grain, seed), tone_palette(shadows, highlights))
+
+
+def svg_to_gray(svg_text, width, height):
+    """Rasterise an SVG on black and return its luminance as floats."""
+    png = subprocess.run(
+        ["rsvg-convert", "--unlimited", "-w", str(width), "-h", str(height), "-b", "black"],
+        input=svg_text.encode(), check=True, capture_output=True,
+    ).stdout
+    raw = subprocess.run(
+        ["magick", "png:-", "-colorspace", "Gray", "-depth", "16", "-endian", "LSB", "gray:-"],
+        input=png, check=True, capture_output=True,
+    ).stdout
+    return np.frombuffer(raw, "<u2").reshape(height, width).astype(F) / F(65535)

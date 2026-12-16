@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<zone target="DROP">
+  <short>Noctis, lockdown</short>
+  <description>Every incoming packet is dropped without an answer. Only the answers of DHCPv6 servers are accepted.</description>
+  <service name="dhcpv6-client"/>
+</zone>

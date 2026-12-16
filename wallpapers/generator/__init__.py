@@ -1,1 +1,1 @@
-"""Procedural artwork generator for the Noctis wallpapers (stdlib, ImageMagick, librsvg, ffmpeg)."""
+"""Procedural artwork generator of Noctis (numpy, fixed seeds, no external imagery)."""

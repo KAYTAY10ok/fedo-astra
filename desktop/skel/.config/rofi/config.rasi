@@ -1,0 +1,17 @@
+/* Lanceur de secours et listes (presse-papiers). Ce fichier est à vous. */
+configuration {
+    modes: "drun,run,window";
+    show-icons: true;
+    icon-theme: "Papirus-Dark";
+    terminal: "kitty";
+    drun-display-format: "{name}";
+    display-drun: "Applications";
+    display-run: "Commande";
+    display-window: "Fenêtres";
+    matching: "fuzzy";
+    sort: true;
+    sorting-method: "fzf";
+    cycle: true;
+}
+
+@theme "/usr/share/noctis/theme/rofi/noctis.rasi"

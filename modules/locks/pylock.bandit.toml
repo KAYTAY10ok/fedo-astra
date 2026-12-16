@@ -1,0 +1,38 @@
+lock-version = "1.0"
+created-by = "uv"
+requires-python = ">=3.15"
+
+[[packages]]
+name = "bandit"
+version = "1.9.4"
+wheels = [{ url = "https://files.pythonhosted.org/packages/05/a4/a26d5b25671d27e03afb5401a0be5899d94ff8fab6a698b1ac5be3ec29ef/bandit-1.9.4-py3-none-any.whl", upload-time = 2026-02-25T06:44:13Z, size = 134741, hashes = { sha256 = "f89ffa663767f5a0585ea075f01020207e966a9c0f2b9ef56a57c7963a3f6f8e" } }]
+
+[[packages]]
+name = "markdown-it-py"
+version = "4.3.0"
+wheels = [{ url = "https://files.pythonhosted.org/packages/c9/31/5f0ac2f1a1c67423c995c731a11cd4ad05d081a2be969d74f868bdb9cc70/markdown_it_py-4.3.0-py3-none-any.whl", upload-time = 2026-11-10T16:18:28Z, size = 96951, hashes = { sha256 = "7aa1511a46c39138de78d9eba92ce47e63124d8003fc98b3a351909e04239efa" } }]
+
+[[packages]]
+name = "mdurl"
+version = "0.1.2"
+wheels = [{ url = "https://files.pythonhosted.org/packages/b3/38/89ba8ad64ae25be8de66a6d463314cf1eb366222074cfda9ee839c56a4b4/mdurl-0.1.2-py3-none-any.whl", upload-time = 2022-08-14T12:40:09Z, size = 9979, hashes = { sha256 = "84008a41e51615a49fc9966191ff91509e3c40b939176e643fd50a5c2196b8f8" } }]
+
+[[packages]]
+name = "pygments"
+version = "2.21.0"
+wheels = [{ url = "https://files.pythonhosted.org/packages/71/46/17f022dd3e953bf20a04a028a21ec746d942f8d2af30fa0f124fa0e6a684/pygments-2.21.0-py3-none-any.whl", upload-time = 2026-08-17T08:02:44Z, size = 1250147, hashes = { sha256 = "2363c69b61c4a97c838da3b130dcd6468f4848992b21a82f2a63ec34377137d9" } }]
+
+[[packages]]
+name = "pyyaml"
+version = "6.0.5"
+wheels = [{ url = "https://files.pythonhosted.org/packages/0f/9e/511d65d1a049d2e40c9ba136d3566d872e83a9821ce81ace524487ee5d8b/pyyaml-6.0.5-cp315-cp315-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", upload-time = 2026-12-15T00:32:27Z, size = 834198, hashes = { sha256 = "0ad91b16a4731b59f48a9cf700b05bd47d4d32f12a86ea239c31e7154c435fc6" } }]
+
+[[packages]]
+name = "rich"
+version = "15.0.0"
+wheels = [{ url = "https://files.pythonhosted.org/packages/82/3b/64d4899d73f91ba49a8c18a8ff3f0ea8f1c1d75481760df8c68ef5235bf5/rich-15.0.0-py3-none-any.whl", upload-time = 2026-04-12T08:24:02Z, size = 310654, hashes = { sha256 = "33bd4ef74232fb73fe9279a257718407f169c09b78a87ad3d296f548e27de0bb" } }]
+
+[[packages]]
+name = "stevedore"
+version = "5.10.0"
+wheels = [{ url = "https://files.pythonhosted.org/packages/10/78/918aaff2864a8829d061db40acb9da04c89e5c3a01d65932b34432ebd78b/stevedore-5.10.0-py3-none-any.whl", upload-time = 2026-11-12T11:47:04Z, size = 56789, hashes = { sha256 = "47c48dc09e75933106c1bba0a7690eef3b5acecdb807df6d47cc40b2532fa927" } }]

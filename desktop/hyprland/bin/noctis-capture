@@ -1,0 +1,59 @@
+#!/bin/bash
+# noctis-capture screen|region|window [--edit]: saves a PNG in the pictures folder and copies it.
+set -u
+
+mode=${1-}
+edit=false
+[ "${2-}" = --edit ] && edit=true
+case $mode in
+  screen | region | window) ;;
+  *) printf 'Utilisation : noctis-capture screen|region|window [--edit]\n' >&2; exit 2 ;;
+esac
+
+fail() {
+  notify-send --app-name=Noctis --icon=dialog-error --urgency=critical "Capture impossible" "$1"
+  exit 1
+}
+
+case $mode in
+  screen)
+    output=$(hyprctl monitors -j | jq -er '.[] | select(.focused) | .name') || fail "Aucun écran actif."
+    area=(-o "$output") ;;
+  window)
+    geometry=$(hyprctl activewindow -j | jq -er 'select(.address) | "\(.at[0]),\(.at[1]) \(.size[0])x\(.size[1])"') \
+      || fail "Aucune fenêtre active."
+    area=(-g "$geometry") ;;
+  region)
+    # The visible windows are offered as ready-made areas: a click takes one, a drag any other area.
+    visible=$(hyprctl monitors -j | jq -c '[.[].activeWorkspace.id]')
+    geometry=$(hyprctl clients -j | jq -r --argjson visible "$visible" \
+      '.[] | select(.mapped and (.hidden | not) and ([.workspace.id] | inside($visible)))
+        | "\(.at[0]),\(.at[1]) \(.size[0])x\(.size[1])"' \
+      | slurp -b 0b0b0c80 -c d8d8d8ff -s 00000000 -B 00000000 -w 1) || exit 0
+    area=(-g "$geometry") ;;
+esac
+
+pictures=$(xdg-user-dir PICTURES 2>/dev/null) || pictures=''
+folder=${pictures:-$HOME}/Captures
+mkdir -p "$folder" || fail "Dossier inaccessible : $folder"
+printf -v stamp '%(%Y-%m-%d_%H-%M-%S)T' -1
+file=$folder/capture_$stamp.png
+serial=1
+while [ -e "$file" ]; do serial=$((serial + 1)); file=$folder/capture_${stamp}_$serial.png; done
+
+annotate() {
+  satty --filename "$file" --output-filename "$file" --early-exit --copy-command wl-copy
+}
+
+error=$(grim "${area[@]}" "$file" 2>&1) || fail "${error:-grim a échoué.}"
+wl-copy --type image/png <"$file"
+if $edit; then annotate; exit; fi
+
+# notify-send stays until the notification closes, then prints the chosen action.
+choice=$(notify-send --app-name=Noctis --icon="$file" --expire-time=7000 \
+  --action=annotate=Annoter --action=folder="Ouvrir le dossier" \
+  "Capture enregistrée" "Copiée dans le presse-papiers : ${file/#"$HOME"/\~}")
+case $choice in
+  annotate) annotate ;;
+  folder) xdg-open "$folder" ;;
+esac

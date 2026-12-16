@@ -27,6 +27,16 @@ BarPill {
             Media.player.previous();
     }
 
+    Connections {
+        target: Ui
+        enabled: root.visible
+
+        function onLocate(name: string): void {
+            if (name === "media" && Ui.screen === root.QsWindow.window?.screen)
+                Ui.anchorX = root.centerX();
+        }
+    }
+
     Cover {
         anchors.verticalCenter: parent.verticalCenter
         width: 24

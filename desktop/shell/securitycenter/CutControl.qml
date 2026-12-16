@@ -16,11 +16,11 @@ Column {
         width: parent.width
         height: 56
         radius: Theme.radiusCard
-        color: area.pressed ? Qt.darker(Theme.danger, 1.25) : area.containsMouse ? Qt.lighter(Theme.danger, 1.06) : Theme.danger
+        color: Theme.alpha(Theme.danger, area.pressed ? 0.38 : area.containsMouse ? 0.26 : 0.16)
         opacity: root.busy ? 0.7 : 1
         activeFocusOnTab: true
-        border.width: activeFocus ? 2 : 0
-        border.color: Theme.fg
+        border.width: activeFocus ? 2 : 1
+        border.color: activeFocus ? Theme.fg : Theme.alpha(Theme.danger, 0.6)
         Accessible.role: Accessible.Button
         Accessible.name: "Couper toutes les communications"
         Keys.onReturnPressed: Security.cutAll()
@@ -33,7 +33,7 @@ Column {
                 anchors.verticalCenter: parent.verticalCenter
                 visible: root.busy
                 size: 20
-                color: "#160505"
+                color: Theme.danger
             }
 
             Icon {
@@ -42,14 +42,14 @@ Column {
                 name: "unplug"
                 size: 22
                 weight: 2
-                color: "#160505"
+                color: Theme.danger
             }
 
             Txt {
                 anchors.verticalCenter: parent.verticalCenter
                 size: 14
                 font.weight: Font.Bold
-                color: "#160505"
+                color: Theme.danger
                 text: root.busy ? "Coupure en cours…" : "Couper toutes les communications"
             }
         }

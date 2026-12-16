@@ -5,6 +5,10 @@ local dsp = hl.dsp
 local MOD = "SUPER"
 local shell = noctis.root:gsub("/hypr$", "") .. "/shell"
 
+-- Programs of hypr/bin. "noctis-run" runs a noctis command and tells its result in a notification.
+local function tool(name) return noctis.root .. "/bin/noctis-" .. name end
+local function run(message, command) return string.format("%s '%s' %s", tool("run"), message, command) end
+
 local function bind(keys, description, action, options)
   options = options or {}
   options.description = description
@@ -32,25 +36,26 @@ bind(MOD .. " + Space", "Lanceur d'applications", dsp.exec_cmd(noctis.shell("lau
 -- Noctis panels -----------------------------------------------------------------------------
 bind(MOD .. " + C", "Centre de contrôle", dsp.exec_cmd(noctis.shell("controlcenter", "toggle")))
 bind(MOD .. " + N", "Notifications", dsp.exec_cmd(noctis.shell("notifications", "toggle", noctis.shell("controlcenter", "toggle"))))
-bind(MOD .. " + W", "Fonds d'écran", dsp.exec_cmd(noctis.shell("wallpapers", "toggle", "noctis wallpaper next --notify")))
-bind(MOD .. " + SHIFT + W", "Fond d'écran suivant", dsp.exec_cmd("noctis wallpaper next --notify"))
+bind(MOD .. " + W", "Fonds d'écran", dsp.exec_cmd(noctis.shell("wallpapers", "toggle", run("Fond d’écran suivant", "wallpaper next"))))
+bind(MOD .. " + SHIFT + W", "Fond d'écran suivant", dsp.exec_cmd(run("Fond d’écran suivant", "wallpaper next")))
 bind(MOD .. " + S", "Centre de sécurité", dsp.exec_cmd(noctis.shell("security", "toggle")))
 bind(MOD .. " + Tab", "Vue d'ensemble des fenêtres", function() noctis.overview() end)
-bind(MOD .. " + P", "Menu d'alimentation", dsp.exec_cmd(noctis.shell("power", "toggle", "noctis session menu")))
+bind(MOD .. " + P", "Menu d'alimentation", dsp.exec_cmd(noctis.shell("power", "toggle", tool("power-menu"))))
 bind(MOD .. " + L", "Verrouiller la session", dsp.exec_cmd("pidof -q hyprlock || hyprlock"))
 bind(MOD .. " + V", "Historique du presse-papiers",
-  dsp.exec_cmd("cliphist list | rofi -dmenu -i -p Presse-papiers -display-columns 2 | cliphist decode | wl-copy"))
+  dsp.exec_cmd(noctis.shell("clipboard", "toggle",
+    "{ cliphist list | rofi -dmenu -i -p Presse-papiers -display-columns 2 | cliphist decode | wl-copy; }")))
 bind(MOD .. " + SHIFT + V", "Vider l'historique du presse-papiers",
   dsp.exec_cmd("cliphist wipe && notify-send -a Noctis 'Presse-papiers' 'Historique effacé'"))
 bind(MOD .. " + SHIFT + R", "Redémarrer l'interface Noctis",
   dsp.exec_cmd(string.format("qs -p '%s' kill; sleep 0.3; exec qs -p '%s'", shell, shell)))
-bind(MOD .. " + SHIFT + Escape", "Coupure d'urgence du réseau", dsp.exec_cmd("noctis net kill --notify"), { locked = true })
+bind(MOD .. " + SHIFT + Escape", "Coupure d'urgence du réseau", dsp.exec_cmd(run("Réseau coupé", "net kill")), { locked = true })
 
 -- Screenshots -------------------------------------------------------------------------------
-bind("Print", "Capture de l'écran", dsp.exec_cmd("noctis capture screen"))
-bind("SHIFT + Print", "Capture d'une zone", dsp.exec_cmd("noctis capture region"))
-bind(MOD .. " + Print", "Capture de la fenêtre active", dsp.exec_cmd("noctis capture window"))
-bind(MOD .. " + SHIFT + S", "Capture d'une zone avec annotations", dsp.exec_cmd("noctis capture region --edit"))
+bind("Print", "Capture de l'écran", dsp.exec_cmd(tool("capture") .. " screen"))
+bind("SHIFT + Print", "Capture d'une zone", dsp.exec_cmd(tool("capture") .. " region"))
+bind(MOD .. " + Print", "Capture de la fenêtre active", dsp.exec_cmd(tool("capture") .. " window"))
+bind(MOD .. " + SHIFT + S", "Capture d'une zone avec annotations", dsp.exec_cmd(tool("capture") .. " region --edit"))
 bind(MOD .. " + SHIFT + C", "Pipette à couleurs", dsp.exec_cmd("hyprpicker --autocopy"))
 
 -- Windows -----------------------------------------------------------------------------------
@@ -137,11 +142,14 @@ local profiles = {
 }
 for index, entry in ipairs(profiles) do
   bind(MOD .. " + F" .. index, "Profil graphique : " .. entry[2],
-    dsp.exec_cmd("noctis profile apply " .. entry[1] .. " --notify"))
+    dsp.exec_cmd(run("Profil graphique : " .. entry[2], "profile apply " .. entry[1])))
 end
 
-local layouts = { "dwindle", "master", "scrolling" }
-local layout_names = { dwindle = "Spirale (Fibonacci)", master = "Maître et pile", scrolling = "Défilement horizontal" }
+local layouts = { "dwindle", "master", "scrolling", "monocle" }
+local layout_names = {
+  dwindle = "Spirale (Fibonacci)", master = "Maître et pile", scrolling = "Défilement horizontal",
+  monocle = "Une fenêtre à la fois",
+}
 bind(MOD .. " + F10", "Changer de disposition", function()
   local current, position = hl.get_config("general.layout"), 0
   for index, name in ipairs(layouts) do
@@ -153,8 +161,7 @@ bind(MOD .. " + F10", "Changer de disposition", function()
 end)
 
 -- Hardware keys -----------------------------------------------------------------------------
-local held = { locked = true, repeating = true }
-bind("XF86AudioRaiseVolume", "Augmenter le volume", dsp.exec_cmd("wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+"), held)
+bind("XF86AudioRaiseVolume", "Augmenter le volume", dsp.exec_cmd("wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+"), { locked = true, repeating = true })
 bind("XF86AudioLowerVolume", "Baisser le volume", dsp.exec_cmd("wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"), { locked = true, repeating = true })
 bind("XF86AudioMute", "Couper le son", dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"), { locked = true })
 bind("XF86AudioMicMute", "Couper le micro", dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"), { locked = true })

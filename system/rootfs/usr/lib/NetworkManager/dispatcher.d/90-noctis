@@ -1,0 +1,10 @@
+#!/usr/bin/bash
+# Arguments: interface, action. NetworkManager runs this as root after each change.
+# Keeps the kill switch in step with the tunnel interfaces and refreshes the desktop indicators.
+# A tunnel stays blocked until this has run: a reconnection never opens a gap.
+case "${2:-}" in
+    up | down | vpn-up | vpn-down | reapply) ;;
+    *) exit 0 ;;
+esac
+[[ -x /usr/libexec/noctis/noctis-helper-boot ]] || exit 0
+exec /usr/libexec/noctis/noctis-helper-boot network-event >/dev/null

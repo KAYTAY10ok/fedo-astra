@@ -10,7 +10,9 @@ accept the verbs of its own group. Rules that hold for the whole helper:
 * actions are written to the journal (identifier "noctis-helper"), never with secrets.
 """
 
+import contextlib
 import fcntl
+import importlib
 import json
 import os
 import re
@@ -60,10 +62,23 @@ def path(absolute):
     return Path(ROOT + absolute) if ROOT else Path(absolute)
 
 
+def ensure_directory(target, mode=0o755):
+    """Create missing directories with an explicit mode: the umask of the helper (077) would make
+    them unreadable for the services that need them."""
+    target = Path(target)
+    missing = []
+    while not target.exists():
+        missing.append(target)
+        target = target.parent
+    for directory in reversed(missing):
+        directory.mkdir(exist_ok=True)
+        directory.chmod(mode)
+
+
 def atomic_write(target, data, mode=0o644):
     """Write through a temporary file in the same directory, then rename."""
     target = Path(target)
-    target.parent.mkdir(parents=True, exist_ok=True, mode=0o755)
+    ensure_directory(target.parent)
     if isinstance(data, str):
         data = data.encode("utf-8")
     fd, tmp = tempfile.mkstemp(prefix=f".{target.name}.", dir=target.parent)
@@ -161,6 +176,7 @@ def run(argv, check=True, timeout=60, stdin=None, env=None, **kwargs):
             timeout=timeout,
             env=ENVIRONMENT if env is None else env,
             cwd="/",
+            umask=0o022,
             **kwargs,
         )
     except subprocess.TimeoutExpired:
@@ -186,6 +202,13 @@ def output(argv, timeout=20, **kwargs):
     return result.stdout.strip() if result.returncode == 0 else ""
 
 
+def progress(message):
+    """Show a step of a long operation to whoever watches; stdout only carries the JSON document."""
+    with contextlib.suppress(OSError, ValueError):
+        sys.stderr.write(message.rstrip("\n") + "\n")
+        sys.stderr.flush()
+
+
 def log(message, priority=syslog.LOG_INFO):
     message = "".join(ch if ch.isprintable() else " " for ch in message)
     syslog.syslog(priority, message[:900])
@@ -204,7 +227,7 @@ class Lock:
         self.handle = None
 
     def __enter__(self):
-        self.file.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
+        ensure_directory(self.file.parent)
         self.handle = open(self.file, "a+", encoding="ascii")
         os.fchmod(self.handle.fileno(), 0o600)
         deadline = time.monotonic() + self.wait
@@ -276,35 +299,28 @@ _CALLER = {key: os.environ[key] for key in ("PKEXEC_UID", "SUDO_UID", "VPN_IP_IF
 # --------------------------------------------------------------------------------- dispatch
 
 
-def groups():
-    import noctis_modules as modules
-    import noctis_security as security
-    import noctis_system as system
-
-    return {
-        "security": {"apply": security.verb_apply_stricter},
-        "relax": {"apply": security.verb_apply_any},
-        "kill": {"net-kill": security.verb_net_kill},
-        "restore": {"net-restore": security.verb_net_restore},
-        "vpn": {"killswitch": security.verb_killswitch},
-        "state": {"refresh": security.verb_refresh},
-        "system": {
-            "boot-mode": system.verb_boot_mode,
-            "boot-menu": system.verb_boot_menu,
-            "brand-apply": system.verb_brand_apply,
-            "snapshot-create": system.verb_snapshot_create,
-            "snapshot-list": system.verb_snapshot_list,
-            "snapshot-restore": system.verb_snapshot_restore,
-            "update-apply": system.verb_update_apply,
-        },
-        "module": {"install": modules.verb_install, "remove": modules.verb_remove},
-        # Started by systemd and the NetworkManager dispatcher only: no polkit action exists for it.
-        "boot": {
-            "early": security.verb_boot_early,
-            "late": security.verb_boot_late,
-            "network-event": security.verb_network_event,
-        },
-    }
+# Group -> module and functions. Each launcher loads its own module only: a defect in the module
+# catalogue, for example, must never prevent an emergency network cut.
+GROUPS = {
+    "security": ("noctis_security", {"apply": "verb_apply_stricter"}),
+    "relax": ("noctis_security", {"apply": "verb_apply_any"}),
+    "kill": ("noctis_security", {"net-kill": "verb_net_kill"}),
+    "restore": ("noctis_security", {"net-restore": "verb_net_restore"}),
+    "vpn": ("noctis_security", {"killswitch": "verb_killswitch"}),
+    "state": ("noctis_security", {"refresh": "verb_refresh"}),
+    "system": ("noctis_system", {
+        "boot-mode": "verb_boot_mode",
+        "boot-menu": "verb_boot_menu",
+        "brand-apply": "verb_brand_apply",
+        "snapshot-create": "verb_snapshot_create",
+        "snapshot-list": "verb_snapshot_list",
+        "snapshot-restore": "verb_snapshot_restore",
+        "update-apply": "verb_update_apply",
+    }),
+    "module": ("noctis_modules", {"install": "verb_install", "remove": "verb_remove"}),
+    # Started by systemd and the NetworkManager dispatcher only: no polkit action exists for it.
+    "boot": ("noctis_security", {"early": "verb_boot_early", "late": "verb_boot_late", "network-event": "verb_network_event"}),
+}
 
 
 def harden_process():
@@ -325,7 +341,7 @@ def main(group, argv=None):
     syslog.openlog("noctis-helper", syslog.LOG_PID, syslog.LOG_AUTHPRIV)
     verb = argv[0] if argv else ""
     try:
-        verbs = groups()[group]
+        module, verbs = GROUPS[group]
         if verb not in verbs:
             raise UsageError("Commande inconnue. Commandes acceptées : " + ", ".join(sorted(verbs)) + ".")
         if len(argv) > 8 or any(len(arg) > 512 or "\0" in arg for arg in argv):
@@ -334,7 +350,7 @@ def main(group, argv=None):
             raise HelperError("Cette commande doit être lancée avec les droits d'administration.", code=3)
         if group != "state":
             log(f"{group}: {' '.join(argv)} (uid {caller_uid()})")
-        result = verbs[verb](argv[1:]) or {}
+        result = getattr(importlib.import_module(module), verbs[verb])(argv[1:]) or {}
         document = {"ok": True, **result}
         code = 0 if document["ok"] else 1
     except HelperError as error:

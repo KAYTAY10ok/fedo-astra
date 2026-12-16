@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "cinematic",
+  "name": "Cinematic Cyberpunk",
+  "description": "Le bureau par défaut : montagnes dans la brume, terminaux translucides en spirale de Fibonacci, grande horloge et mesures du système en verre dépoli, mouvements amples.",
+  "extends": null,
+  "hyprland": {
+    "layout": "dwindle",
+    "gaps_in": 6,
+    "gaps_out": 14,
+    "border_size": 1,
+    "rounding": 8,
+    "active_opacity": 0.92,
+    "inactive_opacity": 0.75,
+    "fullscreen_opacity": 1.0,
+    "terminal_opacity": 0.75,
+    "blur": {"enabled": true, "size": 7, "passes": 3, "noise": 0.02, "contrast": 1.0, "brightness": 0.9, "vibrancy": 0.15},
+    "shadow": {"enabled": true, "range": 18, "render_power": 3},
+    "animations": "cinematic",
+    "dim_inactive": false,
+    "float_by_default": false
+  },
+  "shell": {
+    "bar": {"enabled": true, "style": "floating", "position": "top", "autohide": false},
+    "dock": {"enabled": true, "autohide": true, "size": 48, "position": "bottom"},
+    "widgets": [
+      {"id": "clock-big", "enabled": true, "monitor": "*", "x": 0.66, "y": 0.08, "w": 0.31, "h": 0.17, "config": {}},
+      {"id": "music", "enabled": true, "monitor": "*", "x": 0.03, "y": 0.8, "w": 0.23, "h": 0.14, "config": {}},
+      {"id": "cpu", "enabled": true, "monitor": "*", "x": 0.775, "y": 0.6, "w": 0.095, "h": 0.15, "config": {}},
+      {"id": "gpu", "enabled": true, "monitor": "*", "x": 0.88, "y": 0.6, "w": 0.095, "h": 0.15, "config": {}},
+      {"id": "ram", "enabled": true, "monitor": "*", "x": 0.775, "y": 0.77, "w": 0.095, "h": 0.15, "config": {}},
+      {"id": "network", "enabled": true, "monitor": "*", "x": 0.88, "y": 0.77, "w": 0.095, "h": 0.15, "config": {}}
+    ],
+    "animations": true,
+    "monitor_refresh_ms": 1000
+  },
+  "wallpaper": {
+    "path": "/usr/share/noctis/wallpapers/noctis-nightfall.png",
+    "fps_limit": 30,
+    "pause_when_covered": true
+  },
+  "theme": {
+    "scheme": "dark",
+    "palette": "mono",
+    "accent": "#d8d8d8"
+  },
+  "session": {
+    "layout_preset": "fibonacci-terminals",
+    "autostart": []
+  }
+}

@@ -26,7 +26,7 @@ Item {
 
     Behavior on zoom {
         NumberAnimation {
-            duration: 90
+            duration: Theme.animated ? 90 : 0
         }
     }
 

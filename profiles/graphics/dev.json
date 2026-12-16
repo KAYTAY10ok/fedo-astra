@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "dev",
+  "name": "Développement",
+  "description": "Pensé pour lire du texte toute la journée : fenêtres presque opaques, bords serrés, barre fixe, mouvements brefs. Une grande zone de travail et une pile à droite.",
+  "extends": null,
+  "hyprland": {
+    "layout": "master",
+    "gaps_in": 3,
+    "gaps_out": 6,
+    "border_size": 2,
+    "rounding": 6,
+    "active_opacity": 1.0,
+    "inactive_opacity": 0.96,
+    "fullscreen_opacity": 1.0,
+    "terminal_opacity": 0.9,
+    "blur": {"enabled": true, "size": 6, "passes": 2, "noise": 0.02, "contrast": 1.0, "brightness": 0.9, "vibrancy": 0.05},
+    "shadow": {"enabled": true, "range": 10, "render_power": 3},
+    "animations": "snappy",
+    "dim_inactive": false,
+    "float_by_default": false
+  },
+  "shell": {
+    "bar": {"enabled": true, "style": "fixed", "position": "top", "autohide": false},
+    "dock": {"enabled": true, "autohide": true, "size": 44, "position": "bottom"},
+    "widgets": [
+      {"id": "cpu", "enabled": true, "monitor": "*", "x": 0.7, "y": 0.08, "w": 0.13, "h": 0.17, "config": {}},
+      {"id": "ram", "enabled": true, "monitor": "*", "x": 0.84, "y": 0.08, "w": 0.13, "h": 0.17, "config": {}},
+      {"id": "processes", "enabled": true, "monitor": "*", "x": 0.7, "y": 0.27, "w": 0.27, "h": 0.3, "config": {}},
+      {"id": "connections", "enabled": true, "monitor": "*", "x": 0.7, "y": 0.59, "w": 0.27, "h": 0.22, "config": {}},
+      {"id": "shortcuts", "enabled": true, "monitor": "*", "x": 0.03, "y": 0.08, "w": 0.24, "h": 0.45, "config": {}}
+    ],
+    "animations": true,
+    "monitor_refresh_ms": 2000
+  },
+  "wallpaper": {
+    "path": "/usr/share/noctis/wallpapers/noctis-contours.png",
+    "fps_limit": 30,
+    "pause_when_covered": true
+  },
+  "theme": {
+    "scheme": "dark",
+    "palette": "mono",
+    "accent": "#c4ccd6"
+  },
+  "session": {
+    "layout_preset": null,
+    "autostart": []
+  }
+}

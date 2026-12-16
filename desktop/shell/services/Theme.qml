@@ -33,14 +33,20 @@ Singleton {
     readonly property int radiusCard: Math.round(radius * 1.5)
     readonly property int radiusPanel: Math.round(radius * 2.25)
 
+    // Without blur, whatever is behind a translucent panel would make its text hard to read.
+    readonly property bool blurred: !ShellState.file.hyprland || !ShellState.file.hyprland.blur || ShellState.file.hyprland.blur.enabled !== false
+    // A light panel over a dark wallpaper turns grey long before a dark one over a light wallpaper.
+    readonly property real panelOpacity: !blurred ? Math.max(0.96, Prefs.get("panelOpacity")) : dark ? Prefs.get("panelOpacity") : 1 - (1 - Prefs.get("panelOpacity")) * 0.45
     // Panels stay translucent so that the compositor blur shows through.
-    readonly property color panel: alpha(bg, Prefs.get("panelOpacity"))
+    readonly property color panel: alpha(bg, panelOpacity)
     readonly property color card: alpha(fg, dark ? 0.055 : 0.05)
     readonly property color cardHover: alpha(fg, dark ? 0.10 : 0.09)
     readonly property color cardActive: alpha(fg, dark ? 0.16 : 0.14)
     readonly property color line: alpha(fg, dark ? 0.11 : 0.13)
     readonly property color lineStrong: alpha(fg, dark ? 0.26 : 0.28)
-    readonly property color scrim: alpha(dark ? "#000000" : "#f4f4f6", 0.46)
+    // Behind full-screen surfaces: session menu, overview.
+    readonly property color veil: alpha(bg, !blurred ? 0.94 : dark ? 0.64 : 0.86)
+    readonly property color scrim: dark ? alpha("#000000", 0.46) : alpha("#f4f4f6", 0.78)
 
     readonly property bool animated: ShellState.animations
     readonly property int fast: animated ? 130 : 0

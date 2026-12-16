@@ -37,6 +37,13 @@ done
 export WAYLAND_DISPLAY=$sock
 export SWAYSOCK=$(ls "$XDG_RUNTIME_DIR"/sway-ipc.*.sock | head -1)
 
+mode=${NOCTIS_TEST_MODE:-1920x1080}
+python3 "$here/pointer.py" serve "$work/run/pointer.sock" "${mode%x*}" "${mode#*x}" >"$work/log/pointer.log" 2>&1 & pids+=($!)
+
+# Holds one virtual keyboard open: without it the seat loses its keyboard, and the shell its
+# focus, every time a later wtype call ends.
+wtype -s 2000000000 >"$work/log/keyboard.log" 2>&1 & pids+=($!)
+
 if [ -z "${NOCTIS_TEST_BARE:-}" ]; then
   export HYPRLAND_INSTANCE_SIGNATURE=noctis_test
   python3 "$here/hyprland-mock.py" "$work" >"$work/log/hyprmock.log" 2>&1 & pids+=($!)

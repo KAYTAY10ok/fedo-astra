@@ -49,7 +49,11 @@ ksvalidator -v F45 "$WORK/noctis.ks"
 rm -f "$OUT"
 mkdir -p "$(dirname "$OUT")"
 mkksiso --ks "$WORK/noctis.ks" --updates "$WORK/updates.img" --add "$WORK/noctis" --volid "$VOLID" \
-  --replace "Install Fedora 45" "Installer Noctis" --tmp /var/tmp "$BASE" "$OUT" > "$WORK/mkksiso.log" 2>&1 \
+  --replace "Test this media & install Fedora 45" "Vérifier la clé, puis installer Noctis" \
+  --replace "Install Fedora 45 in basic graphics mode" "Installer Noctis (affichage de base)" \
+  --replace "Install Fedora 45" "Installer Noctis" \
+  --replace "Rescue a Fedora system" "Réparer un système installé" \
+  --replace "Troubleshooting -->" "Dépannage -->" --tmp /var/tmp "$BASE" "$OUT" > "$WORK/mkksiso.log" 2>&1 \
   || { tail -40 "$WORK/mkksiso.log" >&2; exit 1; }
 (cd "$(dirname "$OUT")" && sha256sum "$(basename "$OUT")" > "$(basename "$OUT").sha256")
 echo "built $OUT: $(stat -c %s "$OUT") bytes"

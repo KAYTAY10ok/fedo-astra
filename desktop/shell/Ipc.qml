@@ -24,12 +24,9 @@ Scope {
     IpcHandler {
         target: "controlcenter"
 
-        function open(): void {
-            Ui.openSettings("");
-        }
-
-        function page(name: string): void {
-            Ui.openSettings(name);
+        // An empty name reopens the last page.
+        function open(page: string): void {
+            Ui.openSettings(page);
         }
 
         function close(): void {

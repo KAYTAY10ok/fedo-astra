@@ -24,6 +24,13 @@ table inet noctis_killswitch {
 NFT
 }
 
+# nft does not work at all: keep NetworkManager away from every device until the next start, or
+# until the helper removes this file.
+release_devices() {
+    mkdir -p /run/NetworkManager/conf.d
+    printf '[device-noctis-closed]\nmatch-device=*\nmanaged=0\n' > /run/NetworkManager/conf.d/99-noctis-closed.conf
+}
+
 if [[ -s $rules/egress.nft ]]; then
     nft -f "$rules/egress.nft" || { echo "outbound policy could not be loaded" >&2; status=1; }
 fi
@@ -31,7 +38,7 @@ fi
 if [[ -e $rules/killswitch.nft ]] || grep -qx 'KILLSWITCH=on' "$conf" 2>/dev/null; then
     if ! nft -f "$rules/killswitch.nft"; then
         echo "kill switch ruleset unusable: blocking all traffic" >&2
-        block_everything || status=1
+        block_everything || { release_devices; status=1; }
     fi
 fi
 exit "$status"

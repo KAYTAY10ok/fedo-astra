@@ -10,6 +10,8 @@ Item {
     property bool tracking: visible && Media.active
     property bool held: false
     property real coverSize: compact ? 64 : 112
+    // Shuffle and repeat only appear where they do not run into the elapsed and total times.
+    readonly property bool roomy: !compact && info.width > 270
     readonly property MprisPlayer player: Media.player
 
     implicitHeight: Math.max(coverSize, info.implicitHeight)
@@ -117,7 +119,7 @@ Item {
                 spacing: 8
 
                 IconButton {
-                    visible: !root.compact && root.player !== null && root.player.shuffleSupported
+                    visible: root.roomy && root.player !== null && root.player.shuffleSupported
                     anchors.verticalCenter: parent.verticalCenter
                     size: 28
                     icon: "shuffle"
@@ -154,7 +156,7 @@ Item {
                 }
 
                 IconButton {
-                    visible: !root.compact && root.player !== null && root.player.loopSupported
+                    visible: root.roomy && root.player !== null && root.player.loopSupported
                     anchors.verticalCenter: parent.verticalCenter
                     size: 28
                     icon: "repeat"

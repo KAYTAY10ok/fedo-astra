@@ -33,6 +33,8 @@ KILLSWITCH_STATE = f"{STATE_DIR}/killswitch.json"
 EGRESS_RULES = f"{STATE_DIR}/nft/egress.nft"
 KILLSWITCH_RULES = f"{STATE_DIR}/nft/killswitch.nft"
 LIVE_STATE = "/run/noctis/security-state.json"
+# Written by noctis-firewall-load when nft is unusable while the kill switch must be on.
+NM_CLOSED = "/run/NetworkManager/conf.d/99-noctis-closed.conf"
 
 RESOLVED_DROPIN = "/etc/systemd/resolved.conf.d/90-noctis-profile.conf"
 NM_DROPIN = "/etc/NetworkManager/conf.d/90-noctis-profile.conf"
@@ -70,13 +72,13 @@ autorun-never=true
 }
 
 ISOLATED_NETWORK = "noctis-isolated"
-ISOLATED_NETWORK_XML = "/usr/share/noctis/libvirt/noctis-isolated.xml"
+ISOLATED_NETWORK_XML = f"{DEFINITIONS}/libvirt/noctis-isolated.xml"
 
 # Programs that announce this computer, or listen to the announcements of others.
 DISCOVERY_UNITS = ("avahi-daemon.socket", "avahi-daemon.service", "cups-browsed.service", "passim.service")
 ZONE_DISCOVERY = "noctis-lan"
 NOCTIS_ZONES = {"noctis", ZONE_DISCOVERY, "noctis-lockdown"}
-QUIET_ZONES = NOCTIS_ZONES | {"libvirt", "libvirt-routed", "noctis-vm-isolated", "docker", "podman"}
+QUIET_ZONES = NOCTIS_ZONES | {"libvirt", "libvirt-routed", "noctis-isolated", "docker", "podman"}
 
 
 # --------------------------------------------------------------------- persistent documents
@@ -782,6 +784,13 @@ def collect_killswitch(connections, cached_hosts, extra_interface=None):
     }
 
 
+def reopen_networkmanager():
+    closed = core.path(NM_CLOSED)
+    if closed.exists():
+        closed.unlink()
+        ok(["systemctl", "try-restart", "NetworkManager.service"], timeout=60)
+
+
 def install_killswitch(facts):
     ruleset = firewall.render_killswitch(facts["interfaces"], [tuple(item) for item in facts["endpoints"]])
     # Persist first: if the machine stops between the two steps, the next boot is still closed.
@@ -789,6 +798,7 @@ def install_killswitch(facts):
     firewall.load_ruleset(ruleset)
     core.write_json(core.path(KILLSWITCH_STATE), facts, mode=0o600)
     pin_names(facts["hosts"])
+    reopen_networkmanager()
 
 
 def pin_names(hosts):
@@ -815,6 +825,7 @@ def verb_killswitch(args):
                 core.path(name).unlink(missing_ok=True)
             write_conf(killswitch=False)
             pin_names({})
+            reopen_networkmanager()
             return {"killswitch": False, "warnings": [], "state": refresh()}
 
         connections = firewall.vpn_connections()
@@ -1003,19 +1014,25 @@ def verb_boot_early(args):
     """Early boot. The loader script has already fed the saved rulesets to nft; this is the safety
     net for a missing or damaged file, then the first version of the state file."""
     core.no_arguments(args)
-    problems = []
     tables = firewall.loaded_tables()
     profile = current_profile()
+    missing = []
     if core.STRICTNESS[profile] > 0 and firewall.EGRESS not in tables:
         mode = "allowlist" if profile == "lockdown" else "restricted"
-        firewall.load_ruleset(firewall.render_egress(mode, allow_vpn=mode == "restricted"))
-        problems.append(f"saved outbound policy unusable, built-in {mode} policy loaded")
+        missing.append((f"built-in {mode} outbound policy", firewall.render_egress(mode, allow_vpn=mode == "restricted")))
     if killswitch_wanted() and firewall.KILLSWITCH not in tables:
-        firewall.load_ruleset(firewall.render_killswitch([], []))
-        problems.append("saved kill switch unusable, everything outside loopback is blocked")
-    for problem in problems:
-        log(problem, syslog.LOG_ERR)
-    return {"problems": problems, "state": refresh(early=True)}
+        missing.append(("closed kill switch", firewall.render_killswitch([], [])))
+    problems = []
+    for what, ruleset in missing:
+        try:
+            firewall.load_ruleset(ruleset)
+            problems.append(f"saved rules unusable, loaded instead: {what}")
+        except HelperError as error:
+            problems.append(f"cannot load: {what} ({error})")
+        log(problems[-1], syslog.LOG_ERR)
+    if killswitch_wanted() and firewall.KILLSWITCH in firewall.loaded_tables():
+        core.path(NM_CLOSED).unlink(missing_ok=True)
+    return {"ok": not any(item.startswith("cannot") for item in problems), "problems": problems, "state": refresh(early=True)}
 
 
 def verb_boot_late(args):

@@ -1,0 +1,13 @@
+[Unit]
+Description=Watch VPN connections for the Noctis kill switch
+Documentation=file:///usr/share/doc/noctis/CONTRACTS.md
+After=noctis-security-late.service
+
+# NetworkManager has no dispatcher event for a connection that was added or edited.
+[Path]
+PathChanged=/etc/NetworkManager/system-connections
+PathChanged=/etc/wireguard
+Unit=noctis-killswitch-sync.service
+
+[Install]
+WantedBy=multi-user.target

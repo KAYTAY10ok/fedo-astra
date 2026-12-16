@@ -23,6 +23,11 @@ Singleton {
         return isVideo(path) || /\.(png|jpe?g|webp|avif|jxl|bmp)$/i.test(path);
     }
 
+    function title(file: string): string {
+        const text = Paths.baseName(file).replace(/\.[^.]+$/, "").replace(/^noctis[-_ ]/, "").replace(/[-_]+/g, " ").trim();
+        return text.charAt(0).toUpperCase() + text.slice(1);
+    }
+
     function load(): void {
         Cli.noctis(["wallpaper", "list"], result => {
             error = result.ok ? "" : result.error;
@@ -37,7 +42,7 @@ Singleton {
             }
             list = entries.map(w => ({
                 path: w.path,
-                name: (w.name || Paths.baseName(w.path).replace(/\.[^.]+$/, "")).replace(/[-_]+/g, " "),
+                name: title(w.name || w.path),
                 video: w.type ? w.type === "video" : isVideo(w.path)
             }));
             if (typeof result.data.current === "string")
@@ -80,7 +85,7 @@ Singleton {
         }
         if (!list.some(w => w.path === path)) {
             Prefs.set("extraWallpapers", [...Prefs.get("extraWallpapers").filter(p => p !== path), path]);
-            list = [...list, { path: path, name: Paths.baseName(path).replace(/\.[^.]+$/, ""), video: isVideo(path) }];
+            list = [...list, { path: path, name: title(path), video: isVideo(path) }];
         }
         apply(path, "");
     }

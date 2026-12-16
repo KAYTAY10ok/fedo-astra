@@ -82,6 +82,8 @@ logo = next(iter(sorted((repo / "branding").rglob("*mark*.svg"))), None)
 mark = share / "branding/noctis-mark.svg"
 mark.write_bytes(logo.read_bytes() if logo else b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M44 46A20 20 0 1 1 34 13a16 16 0 1 0 10 33z" fill="#ededed"/></svg>')
 (etc / "branding.conf").write_text(f'NAME="Noctis"\nTAGLINE="Fedora, after dark"\nLOGO_SVG={mark}\nACCENT="#d8d8d8"\n')
+(home / ".config/noctis/shell").mkdir(exist_ok=True)
+(home / ".config/noctis/shell/prefs.json").write_text(json.dumps({"welcomeDone": True}))
 (home / ".config/hypr/user.lua").write_text('-- Vos réglages personnels\nhl.bind("SUPER + F12", hl.dsp.exec_cmd("kitty"))\n')
 subprocess.run([str(work / "bin/noctis"), "profile", "apply", profile, "--json"], check=True, stdout=subprocess.DEVNULL,
                env={"HOME": str(home), "NOCTIS_PREFIX": str(work / "prefix"), "PATH": "/usr/bin"})

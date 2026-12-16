@@ -85,7 +85,7 @@ PopupSurface {
                     clickable: false
                     icon: "offline"
                     title: "Mode hors ligne"
-                    detail: "Suspend NetworkManager, réversible sans mot de passe"
+                    detail: "Suspend NetworkManager, sans mot de passe"
 
                     Toggle {
                         anchors.verticalCenter: parent.verticalCenter

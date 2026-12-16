@@ -1,0 +1,25 @@
+#!/bin/bash
+# Power menu in rofi, used when the Noctis interface is not running.
+set -u
+
+entries=(
+  "Verrouiller la session" system-lock-screen
+  "Mettre en veille" system-suspend
+  "Fermer la session" system-log-out
+  "Redémarrer" system-reboot
+  "Éteindre" system-shutdown
+)
+
+choice=$(
+  for ((index = 0; index < ${#entries[@]}; index += 2)); do
+    printf '%s\0icon\x1f%s\n' "${entries[index]}" "${entries[index + 1]}"
+  done | rofi -dmenu -i -no-custom -p Alimentation -show-icons -format i -theme-str 'listview { lines: 5; }'
+) || exit 0
+
+case $choice in
+  0) pidof -q hyprlock || exec hyprlock ;;
+  1) exec systemctl suspend ;;
+  2) exec hyprctl dispatch 'hl.dsp.exit()' ;;
+  3) exec systemctl reboot ;;
+  4) exec systemctl poweroff ;;
+esac

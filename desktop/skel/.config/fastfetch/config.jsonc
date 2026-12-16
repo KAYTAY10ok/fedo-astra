@@ -1,0 +1,37 @@
+// Réglages de fastfetch : ce fichier est à vous. Aide : fastfetch --help, ou fastfetch --gen-config.
+{
+  "$schema": "https://github.com/fastfetch-cli/fastfetch/raw/dev/doc/json_schema.json",
+  "logo": {
+    "source": "/usr/share/noctis/theme/fastfetch/noctis.txt",
+    "type": "file",
+    "color": { "1": "white", "2": "light_black" },
+    "padding": { "top": 1, "left": 2, "right": 4 }
+  },
+  "display": {
+    "separator": "  ",
+    "color": { "keys": "light_black", "title": "light_white", "output": "white" },
+    "key": { "width": 14 },
+    "bar": { "char": { "elapsed": "━", "total": "─" }, "border": { "left": "", "right": "" }, "width": 14 },
+    "percent": { "type": ["num", "bar"], "color": { "green": "white", "yellow": "light_white", "red": "red" } }
+  },
+  "modules": [
+    { "type": "command", "key": " ", "text": ". /etc/noctis/branding.conf && printf '%s  %s' \"$NAME\" \"$TAGLINE\"" },
+    { "type": "title", "format": "{user-name}@{host-name}", "key": " " },
+    "break",
+    { "type": "os", "key": "système", "format": "{pretty-name}" },
+    { "type": "host", "key": "machine", "format": "{name}" },
+    { "type": "kernel", "key": "noyau", "format": "{release}" },
+    { "type": "packages", "key": "paquets" },
+    { "type": "shell", "key": "shell", "format": "{pretty-name} {version}" },
+    { "type": "wm", "key": "bureau", "format": "{pretty-name} {version}" },
+    { "type": "cpu", "key": "processeur", "format": "{name}" },
+    { "type": "gpu", "key": "graphique", "format": "{name}" },
+    { "type": "display", "key": "écran", "format": "{width}x{height} @ {refresh-rate} Hz" },
+    { "type": "memory", "key": "mémoire" },
+    { "type": "disk", "key": "disque", "folders": "/" },
+    { "type": "battery", "key": "batterie" },
+    { "type": "uptime", "key": "allumé", "format": "{?days}{days} j {?}{hours} h {minutes} min" },
+    "break",
+    { "type": "colors", "symbol": "circle", "paddingLeft": 16 }
+  ]
+}

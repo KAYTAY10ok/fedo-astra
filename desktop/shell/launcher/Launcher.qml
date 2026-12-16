@@ -67,8 +67,8 @@ PanelWindow {
     }
 
     function matchingActions(text: string, threshold: real): var {
-        const scored = actions.map(a => ({ action: a, score: text === "" ? 1 : Math.max(Fuzzy.score(text, a.title) * 1.2, Fuzzy.score(text, a.detail)) }));
-        return scored.filter(a => a.score > threshold).sort((a, b) => b.score - a.score).map(a => Object.assign({ kind: "action" }, a.action));
+        const scored = actions.map((a, i) => ({ action: a, rank: i, score: text === "" ? 1 : Math.max(Fuzzy.score(text, a.title) * 1.2, Fuzzy.score(text, a.detail)) }));
+        return scored.filter(a => a.score > threshold).sort((a, b) => b.score - a.score || a.rank - b.rank).map(a => Object.assign({ kind: "action" }, a.action));
     }
 
     function activate(i: int): void {

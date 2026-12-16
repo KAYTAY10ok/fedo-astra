@@ -1,0 +1,43 @@
+#!/usr/bin/bash
+# Called by the libdnf5 "actions" plugin (50-noctis-snapshot.actions).
+#   dnf-snapshot pre PID      create a "pre" snapshot and hand its number back to the plugin
+#   dnf-snapshot post NUMBER  create the matching "post" snapshot
+# Standard output belongs to the plugin protocol: anything else goes to the journal.
+set -u
+
+config=root
+[[ -f /etc/snapper/configs/$config ]] || exit 0
+command -v snapper >/dev/null || exit 0
+
+say() { logger --tag noctis-snapshot -- "$1"; }
+
+create() {
+    # The daemon runs in its own SELinux domain; without D-Bus (offline update) snapper works alone.
+    snapper -c "$config" create --cleanup-algorithm number --print-number "$@" 2>/dev/null ||
+        snapper --no-dbus -c "$config" create --cleanup-algorithm number --print-number "$@" 2>/dev/null
+}
+
+case "${1-}" in
+pre)
+    command_line="DNF"
+    if [[ "${2-}" =~ ^[0-9]+$ && -r /proc/$2/cmdline ]]; then
+        command_line=$(tr '\0' ' ' <"/proc/$2/cmdline" | tr -cd '[:print:]')
+        command_line=${command_line% }
+    fi
+    if number=$(create --type pre --description "${command_line:0:120}") && [[ "$number" =~ ^[0-9]+$ ]]; then
+        echo "tmp.noctis_snapshot=$number"
+    else
+        say "no snapshot before the DNF transaction: snapper failed"
+    fi
+    ;;
+post)
+    [[ "${2-}" =~ ^[0-9]+$ ]] || exit 0
+    create --type post --pre-number "$2" --description "DNF" >/dev/null ||
+        say "no snapshot after the DNF transaction: snapper failed"
+    echo "tmp.noctis_snapshot"
+    ;;
+*)
+    echo "usage: dnf-snapshot pre PID | post NUMBER" >&2
+    exit 2
+    ;;
+esac

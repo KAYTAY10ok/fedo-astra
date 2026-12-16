@@ -13,6 +13,7 @@ PanelWindow {
     property string type: "all"
     property string bucket: ""
     property string monitor: ""
+    property bool touched: false
     readonly property var dots: [
         { id: "rouge", color: "#d9534f" }, { id: "orange", color: "#e08a3c" }, { id: "jaune", color: "#e3c44f" }, { id: "vert", color: "#5fa869" },
         { id: "bleu", color: "#4f86c6" }, { id: "violet", color: "#8d63b8" }, { id: "gris", color: "#77777d" }, { id: "clair", color: "#e9e9ec" }
@@ -54,6 +55,12 @@ PanelWindow {
 
         function onListChanged(): void {
             root.focusCurrent();
+        }
+
+        // The status answer, which names the current wallpaper, arrives after the list.
+        function onCurrentChanged(): void {
+            if (!root.touched)
+                root.focusCurrent();
         }
     }
 
@@ -202,6 +209,7 @@ PanelWindow {
             preferredHighlightEnd: width / 2 + 170
             highlightRangeMode: ListView.ApplyRange
             highlightMoveDuration: Theme.normal
+            onMovementStarted: root.touched = true
             cacheBuffer: 1200
             Keys.onEscapePressed: Ui.close()
             Keys.onReturnPressed: root.choose(currentIndex)

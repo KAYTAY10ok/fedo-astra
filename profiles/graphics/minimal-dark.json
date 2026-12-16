@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "minimal-dark",
+  "name": "Minimaliste sombre",
+  "description": "Le strict nécessaire : une barre fine, une horloge discrète, un ciel étoilé, aucun mouvement superflu.",
+  "extends": null,
+  "hyprland": {
+    "layout": "dwindle",
+    "gaps_in": 5,
+    "gaps_out": 12,
+    "border_size": 1,
+    "rounding": 8,
+    "active_opacity": 1.0,
+    "inactive_opacity": 0.94,
+    "fullscreen_opacity": 1.0,
+    "terminal_opacity": 0.85,
+    "blur": {"enabled": true, "size": 7, "passes": 2, "noise": 0.02, "contrast": 1.0, "brightness": 0.9, "vibrancy": 0.0},
+    "shadow": {"enabled": true, "range": 14, "render_power": 3},
+    "animations": "minimal",
+    "dim_inactive": false,
+    "float_by_default": false
+  },
+  "shell": {
+    "bar": {"enabled": true, "style": "minimal", "position": "top", "autohide": false},
+    "dock": {"enabled": true, "autohide": true, "size": 44, "position": "bottom"},
+    "widgets": [
+      {"id": "clock", "enabled": true, "monitor": "*", "x": 0.42, "y": 0.4, "w": 0.16, "h": 0.12, "config": {}}
+    ],
+    "animations": true,
+    "monitor_refresh_ms": 2000
+  },
+  "wallpaper": {
+    "path": "/usr/share/noctis/wallpapers/noctis-starfield.png",
+    "fps_limit": 30,
+    "pause_when_covered": true
+  },
+  "theme": {
+    "scheme": "dark",
+    "palette": "mono",
+    "accent": "#d8d8d8"
+  },
+  "session": {
+    "layout_preset": null,
+    "autostart": []
+  }
+}

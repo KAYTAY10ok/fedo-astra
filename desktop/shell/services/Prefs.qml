@@ -27,7 +27,8 @@ Singleton {
         maxVolume: 1.0,
         wallpaperAutoColors: false,
         extraWallpapers: [],
-        calendarWeekNumbers: false
+        calendarWeekNumbers: false,
+        welcomeDone: false
     })
     property var values: ({})
     property bool ready: false

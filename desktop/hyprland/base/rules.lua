@@ -2,8 +2,11 @@
 --
 -- Transparency is applied in exactly one place per application, because two layers of opacity
 -- multiply and make text unreadable:
---   * kitty (and the noctis-tile-* terminals): kitty's own background_opacity, which keeps glyphs
---     fully opaque. The compositor opacity is therefore pinned to 1.0 here.
+--   * kitty (and the noctis-tile-* terminals): kitty's own background_opacity, rendered from
+--     "terminal_opacity" of the graphics profile, which keeps glyphs fully opaque. The compositor
+--     opacity is therefore pinned to 1.0 here.
+--   * bar, panels, dock and settings of the Noctis interface: the alpha of their own background.
+--     Layer surfaces never receive a compositor opacity, they only get the blur at the end of this file.
 --   * every other application: the compositor opacity of the active graphics profile.
 --   * video, pictures, browsers, games, virtual machines: always opaque, colours must stay true.
 
@@ -50,6 +53,8 @@ rule("settings-panels", {
     .. "|nm-applet|nm-openconnect-auth-dialog|qt6ct|qt5ct|kvantummanager|nwg-look|system-config-printer"
     .. "|org\\.kde\\.kcalc|org\\.gnome\\.Calculator|btrfs-assistant)$",
 }, { float = true, center = true, size = "(monitor_w*0.45) (monitor_h*0.6)" })
+-- Windows of the Noctis interface (settings, welcome assistant) draw their own translucent background.
+rule("shell-windows", { class = "^(org\\.quickshell)$" }, { float = true, center = true, opacity = OPAQUE })
 rule("small-dialogs", {
   title = "^(About .*|À propos .*|Confirm.*|Propriétés.*|Properties.*|Copie.*|Déplacement.*|Copying.*|Moving.*"
     .. "|Suppression.*|Deleting.*|Extraction.*|Progression.*|File Operation Progress)$",

@@ -1,0 +1,12 @@
+<network>
+  <name>noctis-isolated</name>
+  <!-- No <forward>: guests can reach neither the Internet nor the local network. -->
+  <bridge name="virbr-noctis" stp="on" delay="0" zone="noctis-isolated"/>
+  <dns enable="no"/>
+  <ip address="10.213.77.1" netmask="255.255.255.0">
+    <dhcp>
+      <range start="10.213.77.10" end="10.213.77.200"/>
+      <!-- Announce neither a router nor a name server: there is none to reach. -->
+    </dhcp>
+  </ip>
+</network>

@@ -12,9 +12,16 @@ BarPill {
 
     BarIcon {
         icon: Security.icon
-        label: Security.cut ? "Coupé" : Security.vpn.active ? "VPN" : Security.level === "daily" ? "" : Security.level === "lockdown" ? "Verrouillé" : "Sécurisé"
+        label: Security.cut ? "Réseau coupé" : Security.level === "lockdown" ? "Verrouillé" : Security.level === "secure-network" ? "Sécurisé" : screen && screen.width >= 1600 ? "Quotidien" : ""
         tip: "Sécurité : " + Security.levelName + (Security.vpn.active ? " · VPN " + Security.vpn.name : "") + (Security.alerts.length > 0 ? " · " + Security.alerts.length + " alerte(s)" : "")
         popup: "security"
         tint: Security.cut || Security.alarming ? Theme.danger : Theme.fg
+    }
+
+    BarIcon {
+        visible: Security.vpn.active === true
+        icon: "key"
+        tip: "VPN actif : " + Security.vpn.name + (Security.vpn.killswitch ? " · coupure automatique" : "")
+        onClicked: Ui.toggle("security", screen, centerX())
     }
 }

@@ -1,178 +1,273 @@
-"""Misty mountain renderer: a column-wise heightfield march with analytic height fog."""
+"""Mountains: fluvial erosion on a height grid, then a heightfield renderer with height fog."""
 import functools
-import math
-from array import array
 from dataclasses import dataclass
 
-from .noise import Noise, smoothstep
-from .raster import parallel
+import numpy as np
+
+from .noise import F, Noise, smoothstep
+from .raster import blur, parallel
+
+OFFSETS = [(dy, dx) for dy in (-1, 0, 1) for dx in (-1, 0, 1) if dy or dx]
+
+
+def _resample(grid, size):
+    n = grid.shape[0]
+    t = np.linspace(0, n - 1, size)
+    i = np.minimum(t.astype(int), n - 2)
+    f = (t - i).astype(F)
+    rows = grid[i] * (1 - f[:, None]) + grid[i + 1] * f[:, None]
+    return rows[:, i] * (1 - f) + rows[:, i + 1] * f
+
+
+def erode(seed, uplift, extent, levels, erodibility=5.0, talus=1.5, head=0.02, creep=0.02):
+    """Grow a range by uplift against stream-power incision, coarse to fine.
+
+    `uplift(x, z)` returns the uplift rate on coordinates in [0, 1]; `levels` is a list of
+    (grid size, iterations, uplift per iteration). The drainage area is relaxed together with
+    the altitude, so every step is a handful of array operations: this is what carves the
+    branching valleys and knife-edge ridges that plain noise cannot produce. `head` is the
+    drainage area (km2) at which slopes turn into channels, `creep` a slight diffusion.
+    """
+    noise, rng = Noise(seed), np.random.default_rng(seed)
+    h = None
+    for size, steps, lift in levels:
+        z, x = np.mgrid[0:size, 0:size].astype(F) / F(size - 1)
+        cell = extent / (size - 1)
+        rate = np.clip(uplift(x, z), 0, None).astype(F)
+        rough = noise.fbm(x * 9, z * 9, 5)
+        soft = np.exp(F(1.1) * noise.fbm(x * 6 + 50, z * 6, 4)).astype(F) * F(erodibility)
+        if h is None:
+            h = rate * F(0.3) + F(0.12) * (rough + 1)
+            area = np.full_like(h, cell * cell)
+        else:
+            h = _resample(h, size) + F(0.15 * cell) * noise.fbm(x * size / 5, z * size / 5, 2)
+            area = _resample(area, size)
+        edge = np.ones_like(h, bool)
+        edge[1:-1, 1:-1] = False
+        own = F(cell * cell)
+        steep = F(talus) * (1 + F(0.5) * rough)
+        for _ in range(steps):
+            padded = np.pad(h, 1, mode="edge")
+            best = np.zeros_like(h)
+            best_h, best_d = h.copy(), np.full_like(h, cell)
+            total = np.full_like(h, 1e-12)
+            weights = []
+            for dy, dx in OFFSETS:
+                dist = F(cell * np.hypot(dy, dx))
+                other = padded[1 + dy:size + 1 + dy, 1 + dx:size + 1 + dx]
+                slope = (h - other) / dist
+                np.maximum(slope, 0, out=slope)
+                # Jitter hides the eight directions of the grid in the valley network.
+                scored = slope * (F(0.7) + F(0.6) * rng.random(h.shape, F))
+                better = scored > best
+                best = np.where(better, scored, best)
+                best_h = np.where(better, other, best_h)
+                best_d = np.where(better, dist, best_d)
+                slope *= slope
+                slope *= slope
+                weights.append(slope)
+                total += slope
+            share = area / total
+            flow = np.full((size + 2, size + 2), own, F)
+            for (dy, dx), weight in zip(OFFSETS, weights):
+                flow[1 + dy:size + 1 + dy, 1 + dx:size + 1 + dx] += weight * share
+            area = flow[1:-1, 1:-1]
+            mean = sum(padded[1 + dy:size + 1 + dy, 1 + dx:size + 1 + dx] for dy, dx in OFFSETS) / 8
+            carve = F(lift) * soft * (area + F(head)) ** F(0.45) / best_d
+            h = (h + F(lift) * rate + carve * best_h) / (1 + carve)
+            h = np.minimum(h, best_h + best_d * steep)
+            h += F(creep) * (mean - h)
+            h[edge] = 0
+    return h.astype(F), area.astype(F)
+
+
+def moonlit(h, cell, direction, elevation, reach):
+    """Soft cast shadows (1 = lit) for a light at `elevation` (tangent) along `direction`."""
+    dx, dz = np.array(direction, float) / np.hypot(*direction)
+    size = h.shape[0]
+    z, x = np.mgrid[0:size, 0:size]
+    blocker = np.full_like(h, -1e3)
+    step = 1.0
+    travel = step
+    while travel < reach / cell:
+        sx = np.clip(np.round(x + dx * travel), 0, size - 1).astype(np.int32)
+        sz = np.clip(np.round(z + dz * travel), 0, size - 1).astype(np.int32)
+        np.maximum(blocker, h[sz, sx] - F(travel * cell * elevation), out=blocker)
+        step *= 1.02
+        travel += step
+    return 1 - smoothstep(F(-0.02), F(0.10), blocker - h)
 
 
 @dataclass
-class Scene:
-    seed: int
+class View:
     width: int
     height: int
+    x: float                       # camera position on the grid, km
+    z: float
+    camera: float                  # altitude, km
+    heading: float = 0.0           # radians, 0 looks along +z
     horizon: float = 0.56          # screen fraction
     focal: float = 1.15            # in image widths
-    camera: float = 1.1            # camera altitude
-    near: float = 3.0
-    far: float = 90.0
-    relief: float = 2.3            # overall mountain height
-    scale: float = 0.16            # terrain frequency
-    peaks: tuple = ()              # (x, z, radius, height) bumps that compose the picture
-    valley: float = 0.55           # foreground flattening
-    crest: float = 0.55            # strength of the sharp aretes on the peaks
-    near_veil: float = 0.25        # how bright the mist is close to the camera
-    fog_density: float = 0.085
-    fog_falloff: float = 1.15
-    fog_floor: float = 0.0         # altitude of the mist sheet
-    haze: float = 0.006            # altitude-independent haze
-    sun: tuple = (-0.55, 0.55, -0.35)
-    ambient: float = 0.05
-    moonlight: float = 0.5
-    fill: float = 0.10             # weak opposite light that keeps relief in the shadows
-    snow: float = 0.5
-    snow_line: float = 1.6
-    sky_top: float = 0.03
-    sky_low: float = 0.30
-    sky_curve: float = 1.6
-    glow: tuple = (0.62, 0.50, 0.30, 0.25)  # x, y, radius, strength of the light behind the haze
-    clouds: float = 0.06
-    stars: float = 0.0
-    detail: float = 2.4            # depth step, in projected pixels
+    near: float = 0.5
+    far: float = 40.0
+    sun: tuple = (-0.8, 0.5, 0.1)  # relative to the view direction
+    ambient: float = 0.10
+    light: float = 0.9
+    rock: float = 0.14
+    snow: float = 0.62
+    snow_line: float = 1.4
+    detail: float = 1.0
+    fog_density: float = 0.30
+    fog_falloff: float = 2.4
+    fog_floor: float = 0.2
+    haze: float = 0.018
+    patches: float = 0.6
+    seed: int = 1
+    supersample: int = 2
 
 
-def sky_value(scene, noise, px, py):
-    """Sky luminance at a screen fraction (px, py), without stars."""
-    t = min(1.0, max(0.0, py / scene.horizon))
-    base = scene.sky_top + (scene.sky_low - scene.sky_top) * t ** scene.sky_curve
-    gx, gy, radius, strength = scene.glow
-    aspect = scene.width / scene.height
-    d2 = ((px - gx) * aspect) ** 2 + (py - gy) ** 2
-    base += strength * math.exp(-d2 / (2 * radius * radius))
-    if scene.clouds:
-        n = noise.fbm(px * 3.1 + 40, py * 11.0 + 3, 5)
-        base *= 1 + scene.clouds * 3 * n
-    return base
+_WORLD = {}
 
 
-ROWS_PER_PIXEL = 2     # vertical supersampling: ridge lines are mostly horizontal edges
-STEEPEST = 3.2         # bound used to skip ground that cannot rise into view
-SLACK = 0.16           # altitude the finest octaves may add
+def _cubic(grid, x, z):
+    """Cubic B-spline sampling: smooth normals, no grid pattern."""
+    size = grid.shape[0]
+    x, z = np.clip(x, 2, size - 4), np.clip(z, 2, size - 4)
+    i, j = x.astype(np.int32), z.astype(np.int32)
+    fx, fz = (x - i).astype(F), (z - j).astype(F)
+
+    def weights(f):
+        g = 1 - f
+        return (g * g * g / 6, (3 * f * f * f - 6 * f * f + 4) / 6,
+                (3 * g * g * g - 6 * g * g + 4) / 6, f * f * f / 6)
+
+    wx, wz = weights(fx), weights(fz)
+    flat = grid.ravel()
+    base = (j - 1) * size + (i - 1)
+    total = np.zeros_like(fx)
+    for r in range(4):
+        row = base + r * size
+        line = wx[0] * flat[row] + wx[1] * flat[row + 1] + wx[2] * flat[row + 2] + wx[3] * flat[row + 3]
+        total += wz[r] * line
+    return total
 
 
-def _column(scene, col):
-    noise = Noise(scene.seed)
-    air = Noise(scene.seed + 101)
-    w, h = scene.width, scene.height * ROWS_PER_PIXEL
-    focal = scene.focal * w * ROWS_PER_PIXEL
-    horizon = scene.horizon * h
-    px = (col + 0.5) / w
-    ray = (px - 0.5) / scene.focal
-    stride = scene.detail / (scene.focal * w)
-    slant = math.sqrt(1 + ray * ray)
-    sx, sy, sz = scene.sun
-    norm = math.sqrt(sx * sx + sy * sy + sz * sz)
-    sx, sy, sz = sx / norm, sy / norm, sz / norm
-    s, relief, peaks, valley = scene.scale, scene.relief, scene.peaks, scene.valley
-    eroded, ridge_noise, crest = noise.eroded, noise.gradient, scene.crest
-
-    def altitude(x, z, octaves):
-        ground = eroded(x * s + 31.7, z * s + 11.3, octaves) * 0.5 + 0.35
-        lift = 0.0
-        for ax, az, radius, top in peaks:
-            d2 = ((x - ax) ** 2 + (z - az) ** 2) / (radius * radius)
-            if d2 < 16:
-                # A cusp rather than a bell: summits stay pointed.
-                lift += top * math.exp(-1.15 * d2 ** 0.62)
-        grow = valley + (1 - valley) * min(1.0, z / 34.0)
-        if lift > 0.02:
-            rx, rz, amp, keep, aretes = x * 0.17 + 5.1, z * 0.17 + 1.7, 0.5, 1.0, 0.0
-            for _ in range(octaves - 2):
-                r = 1 - abs(ridge_noise(rx, rz)) * 1.9
-                r = r * r if r > 0 else 0.0
-                aretes += amp * r * keep
-                keep = min(1.0, r * 1.4)
-                amp *= 0.46
-                rx, rz = 1.63 * rx - 1.21 * rz + 3.1, 1.21 * rx + 1.63 * rz + 7.7
-            lift *= 1 - crest + crest * 1.7 * aretes
-        return relief * ground * grow + lift
-
-    fog_b = scene.fog_falloff
-    cam = scene.camera
-
-    def transmittance(top, dist, x, z):
-        low = top - scene.fog_floor
-        high = cam - scene.fog_floor
-        delta = low - high
-        if abs(delta) < 1e-4:
-            column = math.exp(-fog_b * high)
-        else:
-            column = (math.exp(-fog_b * high) - math.exp(-fog_b * low)) / (fog_b * delta)
-        patch = 1 + 0.55 * air.fbm(x * 0.11 + 3.0, z * 0.07 + 8.0, 3)
-        return math.exp(-dist * (scene.fog_density * column * max(0.15, patch) + scene.haze))
-
-    lum = array("f", bytes(4 * h))
-    depth = array("f", bytes(4 * h))
-    top_row = float(h)
-    z = scene.near
-    last = None
-    fog_row = horizon / h
-    while z < scene.far and top_row > 0:
-        x = ray * z
-        # Cheap test first: the octaves left out cannot lift the ground by more than SLACK.
-        hidden = cam + (horizon - top_row) / focal * z - altitude(x, z, 6)
-        if hidden > SLACK:
-            last = None
-            z += max((hidden - SLACK) / STEEPEST, z * stride, 0.002)
-            continue
-        octaves = 12 if z < 14 else 11 if z < 34 else 10
-        alt = altitude(x, z, octaves)
-        row = horizon - focal * (alt - cam) / z
-        if row < top_row:
-            eps = 0.0011 * z
-            hx = (altitude(x + eps, z, octaves) - alt) / eps
-            hz = (altitude(x, z + eps, octaves) - alt) / eps
-            inv = 1 / math.sqrt(hx * hx + hz * hz + 1)
-            light = max(0.0, (-hx * sx + sy - hz * sz) * inv)
-            steep = inv
-            white = smoothstep(0.50, 0.78, steep + 0.18 * (alt - scene.snow_line))
-            white *= smoothstep(scene.snow_line - 1.0, scene.snow_line + 0.5, alt)
-            grit = ridge_noise(x * 23.0, z * 23.0 + alt * 31.0)
-            albedo = (0.10 + scene.snow * white) * (1 + 0.28 * grit)
-            back = max(0.0, (hx * sx * 0.8 + 0.45 + hz * 0.5) * inv)
-            shade = albedo * (scene.ambient + scene.moonlight * light + scene.fill * back)
-            through = transmittance(alt, z * slant, x, z)
-            veil = sky_value(scene, air, px, fog_row)
-            veil *= scene.near_veil + (1 - scene.near_veil) * smoothstep(2.0, 30.0, z)
-            value = shade * through + veil * (1 - through)
-            if last is None:
-                last = value
-            lo = max(0, int(math.ceil(row - 0.5)))
-            hi = int(math.ceil(top_row - 0.5))
-            span = max(1e-6, top_row - row)
-            for y in range(lo, min(hi, h)):
-                f = min(1.0, (top_row - (y + 0.5)) / span)
-                lum[y] = last + (value - last) * f
-                depth[y] = z
-            last = value
-            top_row = row
-        else:
-            last = None
-        z += max(0.002, z * stride)
-    sky_end = max(0, int(math.ceil(top_row - 0.5)))
-    for y in range(sky_end):
-        lum[y] = sky_value(scene, air, px, (y + 0.5) / h)
-        depth[y] = 1e6
-    return lum, depth
+def _linear(grid, x, z):
+    size = grid.shape[0]
+    x, z = np.clip(x, 0, size - 2), np.clip(z, 0, size - 2)
+    i, j = x.astype(np.int32), z.astype(np.int32)
+    fx, fz = (x - i).astype(F), (z - j).astype(F)
+    flat, base = grid.ravel(), j * size + i
+    top = flat[base] * (1 - fx) + flat[base + 1] * fx
+    low = flat[base + size] * (1 - fx) + flat[base + size + 1] * fx
+    return top * (1 - fz) + low * fz
 
 
-def render(scene):
-    """Return (rows of luminance, rows of depth) as lists of float arrays."""
-    cols = parallel(functools.partial(_column, scene), range(scene.width))
-    lum, depth = [], []
-    for y in range(0, scene.height * ROWS_PER_PIXEL, ROWS_PER_PIXEL):
-        lum.append(array("f", ((c[0][y] + c[0][y + 1]) * 0.5 for c in cols)))
-        depth.append(array("f", (c[1][y] for c in cols)))
-    return lum, depth
+def _columns(view, span):
+    """Render one block of columns; returns (shade, distance, altitude, coverage) at full size."""
+    h, cell = _WORLD["h"], _WORLD["cell"]
+    noise, air = Noise(view.seed + 7), Noise(view.seed + 101)
+    ss = view.supersample
+    w, rows = view.width * ss, view.height * ss
+    focal = view.focal * w
+    cols = np.arange(*span, dtype=F)
+    ray = ((cols + F(0.5)) / w - F(0.5)) / F(view.focal)
+    ch, sh = F(np.cos(view.heading)), F(np.sin(view.heading))
+
+    def world(side, depth):
+        return F(view.x) + side * ch + depth * sh, F(view.z) - side * sh + depth * ch
+
+    def altitude(x, z, foot):
+        base = _cubic(h, x / cell, z / cell)
+        rough = np.clip(base * F(0.9), F(0.10), 1) * F(view.detail)
+        wave, amp, total = cell * 5.0, cell * 0.62, base
+        u, v = x, z
+        for octave in range(6):
+            # An octave fades out before it becomes smaller than the pixels that sample it.
+            keep = np.clip(F(wave) / foot * F(0.5) - F(0.6), 0, 1)
+            if not keep.any():
+                break
+            n = noise.gradient(u / F(wave) + 31, v / F(wave) + 11)
+            total = total + F(amp) * rough * keep * (F(0.32) - np.abs(n)) * F(1.6)
+            u, v = F(0.8) * u + F(0.6) * v, F(-0.6) * u + F(0.8) * v
+            wave *= 0.47
+            amp *= 0.50
+        return total
+
+    # 1. March every column front to back and keep the running skyline.
+    count = int(np.log(view.far / view.near) * focal / (3.0 * ss))
+    depth = (view.near * np.exp(np.linspace(0, np.log(view.far / view.near), count))).astype(F)
+    depth = depth[None, :]
+    x, z = world(ray[:, None] * depth, depth)
+    alt = altitude(x, z, depth / F(focal))
+    skyline = np.maximum.accumulate((alt - F(view.camera)) / depth, axis=1)
+
+    # 2. One ray per pixel: the first depth at which the skyline passes it is the hit.
+    tangent = ((view.horizon * rows - (np.arange(rows) + 0.5)) / focal).astype(F)
+    order = np.arange(count, dtype=F)
+    dist = np.empty((rows, len(cols)), F)
+    cover = np.empty((rows, len(cols)), F)
+    for c in range(len(cols)):
+        hit = np.interp(tangent, skyline[c], order)
+        dist[:, c] = np.interp(hit, order, depth[0])
+        cover[:, c] = tangent <= skyline[c, -1]
+    del x, z, alt, skyline
+
+    # 3. Deferred shading with normals measured over the footprint of the pixel.
+    side = ray[None, :] * dist
+    x, z = world(side, dist)
+    foot = dist / F(focal)
+    eps = np.maximum(foot * F(1.4), F(1e-4))
+    alt = altitude(x, z, foot)
+    gx = (altitude(x + eps, z, foot) - alt) / eps
+    gz = (altitude(x, z + eps, foot) - alt) / eps
+    inv = 1 / np.sqrt(gx * gx + gz * gz + 1)
+    sx, sy, sz = np.array(view.sun) / np.linalg.norm(view.sun)
+    sx, sz = sx * ch + sz * sh, -sx * sh + sz * ch
+    direct = np.clip((-gx * F(sx) + F(sy) - gz * F(sz)) * inv, 0, None)
+    direct *= _linear(_WORLD["lit"], x / cell, z / cell)
+    open_sky = _linear(_WORLD["open"], x / cell, z / cell)
+    white = smoothstep(F(0.50), F(0.74), inv + F(0.10) * (alt - F(view.snow_line)))
+    white = white * smoothstep(F(view.snow_line - 0.7), F(view.snow_line + 0.4),
+                               alt + F(0.5) * noise.fbm(x * 3, z * 3, 3))
+    albedo = F(view.rock) + F(view.snow - view.rock) * white
+    shade = albedo * (F(view.ambient) * open_sky * (F(0.4) + F(0.6) * inv) + F(view.light) * direct)
+
+    # 4. Mist: exponential height fog integrated along the ray, broken into drifting banks.
+    low, high = np.maximum(alt - F(view.fog_floor), F(-1.5)), F(view.camera - view.fog_floor)
+    b = F(view.fog_falloff)
+    delta = low - high
+    delta = np.where(np.abs(delta) < 1e-3, F(1e-3), delta)
+    column = np.exp(-b * high) * (1 - np.exp(-b * delta)) / (b * delta)
+    bank = np.clip(1 + F(view.patches) * 2 * air.fbm(x * F(0.35) + 3, z * F(0.22) + 8, 4), F(0.12), None)
+    path = dist * np.sqrt(1 + ray[None, :] ** 2)
+    through = np.exp(-path * (F(view.fog_density) * column * bank + F(view.haze)))
+
+    def reduce(values):
+        r, c = values.shape
+        return values.reshape(r // ss, ss, c // ss, ss).mean((1, 3))
+
+    return tuple(map(reduce, (shade * cover, through * cover, cover, dist * cover)))
+
+
+def render(world, extent, view):
+    """Return a dict of float images: shade, through (fog transmittance), cover, dist.
+
+    `shade` and `through` are premultiplied by `cover`, the ground coverage of the pixel, so
+    the caller composites: shade * T + mist * (cover - T) + sky * (1 - cover).
+    """
+    cell = extent / (world.shape[0] - 1)
+    ch, sh = np.cos(view.heading), np.sin(view.heading)
+    sx, sy, sz = view.sun
+    direction = (sx * ch + sz * sh, -sx * sh + sz * ch)
+    _WORLD.update(
+        h=world, cell=cell,
+        lit=moonlit(world, cell, direction, sy / np.hypot(sx, sz), 6.0).astype(F),
+        open=np.clip(0.75 + 1.1 * (world - blur(world, 0.5 / cell)), 0.25, 1.25).astype(F),
+    )
+    w = view.width * view.supersample
+    step = 64 * view.supersample
+    spans = [(a, min(a + step, w)) for a in range(0, w, step)]
+    blocks = parallel(functools.partial(_columns, view), spans)
+    names = ("shade", "through", "cover", "dist")
+    return {n: np.concatenate([b[i] for b in blocks], axis=1) for i, n in enumerate(names)}

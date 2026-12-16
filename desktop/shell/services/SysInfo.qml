@@ -158,6 +158,7 @@ Singleton {
 
     function parseStat(text: string): void {
         const rows = text.split("\n").filter(l => l.startsWith("cpu"));
+        const first = last.cpu0 === undefined;
         const usage = rows.map((line, i) => {
             const n = line.split(/\s+/).slice(1).map(Number);
             const idle = n[3] + n[4];
@@ -168,7 +169,8 @@ Singleton {
         });
         cpu = usage[0] || 0;
         cpuCores = usage.slice(1);
-        cpuHistory = push(cpuHistory, cpu);
+        if (!first)
+            cpuHistory = push(cpuHistory, cpu);
     }
 
     function parseMem(text: string): void {
@@ -300,7 +302,6 @@ Singleton {
     }
 
     component ProcFile: FileView {
-        preload: false
         printErrors: false
     }
 

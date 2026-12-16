@@ -1,0 +1,323 @@
+# Noctis Cinematic, Plymouth "script" theme.
+#
+# Nothing here waits for an animation: plymouthd may quit at any frame. The line follows the
+# progress computed by plymouthd, and the text under it is the unit systemd is starting.
+
+mode = Plymouth.GetMode();
+is_update = (mode == "updates" || mode == "system-upgrade" || mode == "firmware-upgrade" || mode == "system-reset");
+is_leaving = (mode == "shutdown" || mode == "reboot");
+if (!BrandName) BrandName = "Noctis";
+
+Window.SetBackgroundTopColor(0, 0, 0);
+Window.SetBackgroundBottomColor(0, 0, 0);
+
+# --- helpers ------------------------------------------------------------------------------------
+
+fun Contains(text, word) {
+  text = String(text);
+  word = String(word);
+  length = word.Length();
+  for (i = 0; i + length <= text.Length(); i++)
+    if (text.SubString(i, i + length) == word) return 1;
+  return 0;
+}
+
+# "systemd-cryptsetup@luks\x2d1234.service" -> "systemd-cryptsetup"
+fun UnitName(unit) {
+  unit = String(unit);
+  end = unit.Length();
+  for (i = unit.Length() - 1; i > 0; i--)
+    if (unit.CharAt(i) == "." || unit.CharAt(i) == "@" || unit.CharAt(i) == "\\") end = i;
+  return unit.SubString(0, Math.Min(end, 48));
+}
+
+fun Label(text, grey, size) {
+  return Image.Text(text, grey, grey, grey, 1, "Sans " + Math.Int(Math.Max(size * unit_px, 7) + 0.5), "center");
+}
+
+# Keeps its centre when the text changes.
+fun ShowCentered(sprite, image, y) {
+  sprite.SetImage(image);
+  sprite.SetPosition(Math.Int(center_x - image.GetWidth() / 2), Math.Int(y), 10);
+}
+
+# --- sprites ------------------------------------------------------------------------------------
+
+asset.mark = Image("mark.png");
+asset.fill = Image("fill.png");
+asset.track = Image("track.png");
+asset.field = Image("field.png");
+asset.lock = Image("lock.png");
+asset.bullet = Image("bullet.png");
+
+mark = Sprite();
+brand = Sprite();
+headline = Sprite();
+detail = Sprite();
+track = Sprite();
+fill = Sprite();
+status = Sprite();
+message = Sprite();
+field = Sprite();
+lock = Sprite();
+prompt_title = Sprite();
+prompt_detail = Sprite();
+hint = Sprite();
+answer = Sprite();
+
+intro = 0;
+shown = 0;
+target = 0;
+fill_width = -1;
+prompting = 0;
+bullets = 0;
+attempts = 0;
+last_prompt = "";
+caps_shown = 0;
+status_text = "";
+message_text = "";
+
+# --- layout, again whenever the native driver replaces the firmware framebuffer -------------------
+
+fun Layout() {
+  global.width = Window.GetWidth();
+  global.height = Window.GetHeight();
+  global.unit_px = Math.Clamp(height / 1080, 0.65, 3);
+  global.center_x = Window.GetX() + width / 2;
+  top = Window.GetY();
+
+  size = Math.Int(168 * unit_px);
+  mark.SetImage(asset.mark.Scale(size, size));
+  mark.SetPosition(Math.Int(center_x - size / 2), Math.Int(top + height * 0.40 - size / 2), 10);
+  ShowCentered(brand, Label(BrandName, 0.95, 20), top + height * 0.40 + size / 2 + 30 * unit_px);
+
+  global.line_width = Math.Int(Math.Clamp(width * 0.2, 240, 320 * unit_px + 80));
+  global.line_height = Math.Max(2, Math.Int(2 * unit_px + 0.5));
+  global.line_x = Math.Int(center_x - line_width / 2);
+  global.line_y = Math.Int(top + height * 0.70);
+  track.SetImage(asset.track.Scale(line_width, line_height));
+  track.SetPosition(line_x, line_y, 5);
+  fill.SetPosition(line_x, line_y, 6);
+  global.fill_width = -1;
+
+  global.field_width = Math.Int(440 * unit_px);
+  global.field_height = Math.Int(field_width * 96 / 800);
+  global.field_x = Math.Int(center_x - field_width / 2);
+  global.field_y = Math.Int(top + height * 0.70);
+  field.SetImage(asset.field.Scale(field_width, field_height));
+  field.SetPosition(field_x, field_y, 20);
+  lock_size = Math.Int(field_height * 0.5);
+  lock.SetImage(asset.lock.Scale(lock_size, lock_size));
+  lock.SetPosition(Math.Int(field_x + field_height * 0.35), Math.Int(field_y + (field_height - lock_size) / 2), 21);
+  global.bullet_size = Math.Int(field_height * 0.17);
+  global.bullet_image = asset.bullet.Scale(bullet_size, bullet_size);
+}
+
+# --- progress line --------------------------------------------------------------------------------
+
+fun DrawFill() {
+  pixels = Math.Int(line_width * Math.Clamp(shown, 0, 1));
+  if (pixels == fill_width) return;
+  global.fill_width = pixels;
+  if (pixels > 0) fill.SetImage(asset.fill.Scale(pixels, line_height));
+}
+
+fun ShowLine(visible) {
+  opacity = 0;
+  if (visible && !is_leaving) opacity = intro;
+  track.SetOpacity(opacity);
+  if (fill_width < 1) opacity = 0;
+  fill.SetOpacity(opacity);
+}
+
+fun Refresh() {
+  # 0.6 s at 50 frames per second, eased. Drawn while the boot goes on, it delays nothing.
+  if (intro < 1) {
+    global.frame++;
+    t = Math.Min(frame / 30, 1);
+    global.intro = 1 - (1 - t) * (1 - t) * (1 - t);
+    mark.SetOpacity(intro);
+    brand.SetOpacity(intro);
+    if (!prompting) ShowLine(1);
+  }
+  if (prompting) {
+    caps = Plymouth.GetCapslockState();
+    if (caps != caps_shown) {
+      global.caps_shown = caps;
+      DrawHint();
+    }
+    return;
+  }
+  if (target > shown) {
+    global.shown = Math.Min(target, shown + Math.Max((target - shown) * 0.12, 0.0008));
+    DrawFill();
+    ShowLine(1);
+  }
+}
+
+fun BootProgress(time, progress) {
+  # The estimate can go down when a unit is slower than last time. The line never does.
+  if (!is_update && progress > target) global.target = Math.Min(progress, 1);
+}
+
+fun SystemUpdate(percent) {
+  if (!is_update) return;
+  global.target = Math.Max(target, percent / 100);
+  DrawStatus(percent + " %");
+}
+
+fun DrawStatus(text) {
+  global.status_text = text;
+  if (prompting || text == "") {
+    status.SetOpacity(0);
+    return;
+  }
+  ShowCentered(status, Label(text, 0.45, 10), line_y + 22 * unit_px);
+  status.SetOpacity(1);
+}
+
+fun UpdateStatus(unit) {
+  if (!is_update) DrawStatus(UnitName(unit));
+}
+
+# --- messages from plymouth display-message (fsck, dnf, systemd) ------------------------------------
+
+fun DrawMessage(text) {
+  global.message_text = text;
+  if (text == "") {
+    message.SetOpacity(0);
+    return;
+  }
+  ShowCentered(message, Label(text, 0.75, 11), Window.GetY() + height * 0.86);
+  message.SetOpacity(1);
+}
+
+fun HideMessage(text) {
+  if (text == message_text) DrawMessage("");
+}
+
+# --- passphrase and question --------------------------------------------------------------------
+
+fun DrawHint() {
+  text = "";
+  if (attempts > 1) text = "Saisie incorrecte, veuillez réessayer.";
+  if (caps_shown) text = "Verrouillage des majuscules activé";
+  hint.SetOpacity(0);
+  if (text == "" || !prompting) return;
+  ShowCentered(hint, Label(text, 0.75, 10), field_y + field_height + 16 * unit_px);
+  hint.SetOpacity(1);
+}
+
+fun PromptVisible(visible) {
+  field.SetOpacity(visible);
+  lock.SetOpacity(visible);
+  prompt_title.SetOpacity(visible);
+  prompt_detail.SetOpacity(visible);
+  if (!visible) {
+    hint.SetOpacity(0);
+    answer.SetOpacity(0);
+    for (i = 0; bullet[i]; i++) bullet[i].SetOpacity(0);
+  }
+}
+
+fun OpenPrompt(text, is_secret) {
+  if (!prompting) {
+    # The same question again means that the previous answer was refused.
+    if (text == last_prompt) global.attempts++;
+    else global.attempts = 1;
+    global.last_prompt = text;
+    global.prompting = 1;
+    global.caps_shown = Plymouth.GetCapslockState();
+    ShowLine(0);
+    status.SetOpacity(0);
+  }
+  title = "Saisie requise";
+  if (is_secret) title = "Mot de passe requis";
+  if (Contains(text, "passphrase") || Contains(text, "phrase")) title = "Phrase de passe du disque";
+  if (Contains(text, "PIN")) title = "Code PIN requis";
+  if (Contains(text, "recovery key")) title = "Clé de récupération du disque";
+  ShowCentered(prompt_title, Label(title, 0.95, 13), field_y - 62 * unit_px);
+  ShowCentered(prompt_detail, Label(text, 0.45, 9), field_y - 32 * unit_px);
+  PromptVisible(1);
+  DrawHint();
+}
+
+fun DisplayPassword(text, count) {
+  OpenPrompt(text, 1);
+  step = Math.Int(bullet_size * 1.9);
+  start = Math.Int(field_x + field_height * 1.2);
+  # A longer passphrase keeps the row full instead of leaving the field.
+  room = Math.Int((field_x + field_width - field_height * 0.5 - start) / step);
+  count = Math.Min(count, room);
+  for (i = 0; i < count || bullet[i]; i++) {
+    if (!bullet[i]) bullet[i] = Sprite();
+    bullet[i].SetImage(bullet_image);
+    bullet[i].SetPosition(start + i * step, Math.Int(field_y + (field_height - bullet_size) / 2), 22);
+    bullet[i].SetOpacity(i < count);
+  }
+  global.bullet = bullet;
+}
+
+fun DisplayQuestion(text, entry) {
+  OpenPrompt(text, 0);
+  entry = String(entry);
+  # Only the end of a long answer fits in the field.
+  first = Math.Max(0, entry.Length() - 40);
+  image = Label(entry.SubString(first, entry.Length()), 0.95, 12);
+  answer.SetImage(image);
+  answer.SetPosition(Math.Int(field_x + field_height * 1.2), Math.Int(field_y + (field_height - image.GetHeight()) / 2), 22);
+  answer.SetOpacity(entry.Length() > 0);
+}
+
+fun DisplayNormal() {
+  global.prompting = 0;
+  PromptVisible(0);
+  ShowLine(1);
+  DrawStatus(status_text);
+}
+
+# --- start ---------------------------------------------------------------------------------------
+
+fun DrawHeadline() {
+  headline_text = "";
+  detail_text = "";
+  if (mode == "shutdown") headline_text = "Arrêt en cours";
+  if (mode == "reboot") headline_text = "Redémarrage en cours";
+  if (mode == "updates") headline_text = "Installation des mises à jour";
+  if (mode == "system-upgrade") headline_text = "Mise à niveau du système";
+  if (mode == "firmware-upgrade") headline_text = "Mise à jour du firmware";
+  if (mode == "system-reset") headline_text = "Réinitialisation du système";
+  if (is_update) detail_text = "N’éteignez pas l’ordinateur";
+  if (headline_text != "") ShowCentered(headline, Label(headline_text, 0.85, 13), line_y - 44 * unit_px);
+  if (detail_text != "") ShowCentered(detail, Label(detail_text, 0.45, 10), line_y + 50 * unit_px);
+}
+
+fun Hotplug() {
+  if (Window.GetWidth() == width && Window.GetHeight() == height) return;
+  Layout();
+  DrawHeadline();
+  DrawFill();
+  if (prompting) OpenPrompt(last_prompt, 1);
+  else DrawStatus(status_text);
+  if (message_text != "") DrawMessage(message_text);
+}
+
+frame = 0;
+bullet[0] = 0;
+Layout();
+DrawHeadline();
+PromptVisible(0);
+mark.SetOpacity(0);
+brand.SetOpacity(0);
+ShowLine(1);
+
+Plymouth.SetRefreshFunction(Refresh);
+Plymouth.SetBootProgressFunction(BootProgress);
+Plymouth.SetSystemUpdateFunction(SystemUpdate);
+Plymouth.SetUpdateStatusFunction(UpdateStatus);
+Plymouth.SetDisplayMessageFunction(DrawMessage);
+Plymouth.SetHideMessageFunction(HideMessage);
+Plymouth.SetDisplayPasswordFunction(DisplayPassword);
+Plymouth.SetDisplayQuestionFunction(DisplayQuestion);
+Plymouth.SetDisplayNormalFunction(DisplayNormal);
+Plymouth.SetDisplayHotplugFunction(Hotplug);

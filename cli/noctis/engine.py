@@ -13,6 +13,7 @@ from .errors import NoctisError
 
 KEEP = 10
 MANAGED = ("hypr", "theme", "shell")
+LOOK = ("graphics_profile", "theme", "wallpaper")
 
 
 def shell_state(profile):
@@ -65,9 +66,21 @@ def points():
     return found
 
 
-def record(reason):
+def _repeats(reason):
+    """True when the last point has the same reason and is recent: a slider released ten times in a
+    row must not push the other points out."""
+    last = next(iter(points()), None)
+    if last is None or last["reason"] != reason or last["profile"] != state.current_profile():
+        return False
+    try:
+        return time.time() - time.mktime(time.strptime(last["date"], "%Y-%m-%dT%H:%M:%S")) < 600
+    except ValueError:
+        return False
+
+
+def record(reason, merge=False):
     """Copy the current generation and state aside. Returns the id, or None on the very first run."""
-    if not paths.generated().is_dir() or not state.path().is_file():
+    if not paths.generated().is_dir() or not state.path().is_file() or merge and _repeats(reason):
         return None
     stamp = base = time.strftime("%Y%m%d-%H%M%S")
     serial = 1
@@ -113,8 +126,8 @@ def _tell(changed, scheme):
     return reloaded
 
 
-def activate(document, reason, keep_point=True):
-    """Make document the current state. The caller holds util.lock()."""
+def activate(document, reason, keep_point=True, merge=False):
+    """Make document the current state. The caller holds util.lock(). merge: see record()."""
     profile, files, warnings = build(document)
     changed = changed_files(files)
     lua = {name.removeprefix("hypr/"): files[name] for name in files if name.startswith("hypr/")}
@@ -124,7 +137,7 @@ def activate(document, reason, keep_point=True):
         if errors:
             raise NoctisError(f"Configuration refusée par Hyprland, rien n'a été modifié : {errors[0]}", errors=errors)
     before = hypr.config_errors() if hypr.running() else []
-    point = record(reason) if keep_point and (changed or document != state.load()) else None
+    point = record(reason, merge) if keep_point and (changed or document != state.load()) else None
     # state.json last among the files: the shell starts its transition when it changes.
     for name in sorted(changed, key=lambda item: item == "shell/state.json"):
         util.write_atomic(paths.generated() / name, changed[name])
@@ -145,9 +158,12 @@ def restore(identifier, tell=True):
     directory = paths.rollback() / identifier
     if "/" in identifier or identifier.startswith(".") or not (directory / "meta.json").is_file():
         raise NoctisError(f"Point de restauration inconnu : {identifier}")
-    document = util.read_json(directory / "state.json")
-    if not isinstance(document, dict):
+    recorded = util.read_json(directory / "state.json")
+    if not isinstance(recorded, dict):
         raise NoctisError(f"Point de restauration endommagé : {identifier}")
+    # Only the look goes back in time: "welcome_done" and the like describe the account, not a generation.
+    document = {key: value for key, value in state.load().items() if key not in LOOK}
+    document.update({key: value for key, value in recorded.items() if key in LOOK})
     changed = _restore_files(directory)
     state.save(document)
     if tell:

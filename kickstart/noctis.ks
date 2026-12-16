@@ -13,7 +13,10 @@ rm -f "$OUT"
 
 answers=
 for arg in $(< /proc/cmdline); do
-  case "$arg" in noctis.answers=*) answers=${arg#noctis.answers=} ;; esac
+  case "$arg" in
+    noctis.answers=*) answers=${arg#noctis.answers=} ;;
+    inst.rescue) : > "$OUT"; exit 0 ;;
+  esac
 done
 
 if [ -n "$answers" ]; then
@@ -28,11 +31,15 @@ if [ -n "$answers" ]; then
   exit 1
 fi
 
-vt=5
+# logind starts a shell on the first six consoles as soon as they are shown.
+vt=8
 tty=/dev/tty$vt
 previous=$(sed 's/^tty//' /sys/class/tty/tty0/active 2>/dev/null || echo 1)
 chvt $vt
+# 16-pixel glyphs are unreadable from 1080 lines up: double them when 60 rows or more fit.
 setfont -C $tty eurlatgr 2>/dev/null
+rows=$(python3 -Ic 'import os; print(os.get_terminal_size(0).lines)' < $tty 2>/dev/null || echo 0)
+[ "${rows:-0}" -ge 60 ] && setfont -d -C $tty eurlatgr 2>/dev/null
 kbd_mode -u -C $tty 2>/dev/null
 # Keep kernel messages away from the interface.
 printk=$(cat /proc/sys/kernel/printk)
@@ -76,6 +83,7 @@ cd "$MEDIA"
 sha256sum --strict -c payload.sha256
 tar --zstd -xpf payload.tar.zst -C "$ROOT" --no-same-owner --keep-directory-symlink
 install -D -m 0644 /tmp/noctis-choices.json "$ROOT/etc/noctis/install-choices.json"
+install -D -m 0644 payload.manifest "$ROOT/usr/share/noctis/payload.manifest"
 %end
 
 %post --interpreter=/usr/bin/bash --erroronfail --log=/root/noctis-post.log

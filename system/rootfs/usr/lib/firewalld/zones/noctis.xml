@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<zone>
+  <short>Noctis</short>
+  <description>Every incoming connection is refused, SSH included. Only the answers of DHCPv6 servers are accepted.</description>
+  <service name="dhcpv6-client"/>
+  <forward/>
+</zone>

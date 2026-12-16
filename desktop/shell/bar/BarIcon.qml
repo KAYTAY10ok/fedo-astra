@@ -35,6 +35,16 @@ Item {
             Ui.toggle(popup, screen, centerX());
     }
 
+    Connections {
+        target: Ui
+        enabled: root.popup !== "" && root.visible
+
+        function onLocate(name: string): void {
+            if (name === root.popup && Ui.screen === root.screen)
+                Ui.anchorX = root.centerX();
+        }
+    }
+
     Rectangle {
         anchors.fill: parent
         radius: ShellState.bar.style === "floating" ? height / 2 : Theme.radius - 2

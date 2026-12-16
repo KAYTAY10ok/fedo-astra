@@ -4,7 +4,8 @@
 vm.py start NAME [--iso F] [--disk F[:SIZE]]... [--firmware uefi|secureboot|bios] [--mem MiB] [--cpus N]
                  [--net user|none] [--boot cdrom|disk] [--iso-as usb|cdrom] [--gl] [--append TEXT] [--ssh PORT]
 vm.py shot NAME FILE.png          vm.py type NAME TEXT [--layout us|ch-fr]
-vm.py key NAME KEY...             vm.py wait NAME SECONDS        vm.py status|stop|kill NAME
+vm.py key NAME KEY[+KEY]...       vm.py read NAME                vm.py status|stop|kill|reset NAME
+vm.py wait NAME TEXT [--timeout S] [--shot FILE]   waits until TEXT is readable on the screen (tesseract)
 State lives in /var/tmp/noctis/vm/NAME.
 """
 import argparse
@@ -133,6 +134,36 @@ def start(a):
     print("started", a.name)
 
 
+def screen_text(name, keep=None):
+    """Text readable on the screen; dark screens are inverted and enlarged because tesseract expects print."""
+    raw = os.path.join(folder(name), "ocr.png")
+    big = os.path.join(folder(name), "ocr-big.png")
+    Qmp(name).cmd("screendump", filename=raw, format="png")
+    time.sleep(0.4)
+    if keep:
+        shutil.copy(raw, keep)
+    subprocess.run(["magick", raw, "-colorspace", "Gray", "-negate", "-resize", "200%", big], check=True)
+    out = subprocess.run(["tesseract", big, "-", "-l", "fra+eng", "--psm", "11"], capture_output=True, text=True)
+    return out.stdout
+
+
+def flat(text):
+    return "".join(c for c in text.lower() if c.isalnum())
+
+
+def wait(a):
+    deadline = time.time() + a.timeout
+    wanted = [flat(t) for t in a.text.split("|")]
+    while time.time() < deadline:
+        seen = flat(screen_text(a.name, a.shot))
+        if any(w in seen for w in wanted):
+            return
+        if not pid(a.name):
+            raise SystemExit(f"{a.name} stopped while waiting for {a.text!r}")
+        time.sleep(1)
+    raise SystemExit(f"timeout: {a.text!r} never appeared on {a.name}")
+
+
 def pid(name):
     try:
         with open(os.path.join(folder(name), "pid")) as f:
@@ -161,6 +192,9 @@ def main():
     s = sub.add_parser("shot"); s.add_argument("name"); s.add_argument("file")
     s = sub.add_parser("type"); s.add_argument("name"); s.add_argument("text"); s.add_argument("--layout", default="us")
     s = sub.add_parser("key"); s.add_argument("name"); s.add_argument("keys", nargs="+")
+    s = sub.add_parser("wait"); s.add_argument("name"); s.add_argument("text"); s.add_argument("--shot")
+    s.add_argument("--timeout", type=int, default=180)
+    sub.add_parser("read").add_argument("name")
     a = p.parse_args()
     if a.action == "start":
         start(a)
@@ -176,6 +210,10 @@ def main():
     elif a.action == "shot":
         Qmp(a.name).cmd("screendump", filename=os.path.abspath(a.file), format="png")
         time.sleep(0.4)
+    elif a.action == "wait":
+        wait(a)
+    elif a.action == "read":
+        print("\n".join(line for line in screen_text(a.name).splitlines() if line.strip()))
     elif a.action == "type":
         q = Qmp(a.name)
         for c in a.text:

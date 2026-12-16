@@ -22,7 +22,7 @@ local decoration = pick(look, {
 })
 decoration.blur = pick(look.blur, {
   enabled = "enabled", size = "size", passes = "passes", noise = "noise", contrast = "contrast",
-  brightness = "brightness", vibrancy = "vibrancy",
+  brightness = "brightness", vibrancy = "vibrancy", variant = "variant",
 })
 decoration.shadow = pick(look.shadow, { enabled = "enabled", range = "range", render_power = "render_power" })
 

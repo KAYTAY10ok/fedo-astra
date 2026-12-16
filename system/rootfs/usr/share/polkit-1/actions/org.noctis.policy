@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1.0/policyconfig.dtd">
+<!--
+  pkexec picks the action from the path of the program, so every group of verbs has its own
+  launcher and its own rule. "allow_active" concerns the person sitting at the computer.
+  Remote sessions (allow_any) are refused, except for ordinary administration where they need an
+  administrator password every time. Cutting the network from a console without a graphical
+  session: sudo /usr/libexec/noctis/noctis-tty-net-kill
+-->
+<policyconfig>
+  <vendor>Noctis</vendor>
+
+  <action id="org.noctis.security.apply">
+    <description>Apply a stricter security profile</description>
+    <description xml:lang="fr">Appliquer un profil de sécurité plus strict</description>
+    <message>Authentication is required to apply a security profile</message>
+    <message xml:lang="fr">Une authentification est requise pour appliquer un profil de sécurité</message>
+    <icon_name>security-high</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/noctis/noctis-helper-security</annotate>
+  </action>
+
+  <action id="org.noctis.security.relax">
+    <description>Relax the security profile</description>
+    <description xml:lang="fr">Assouplir le profil de sécurité</description>
+    <message>Authentication is required to lower the protection of this computer</message>
+    <message xml:lang="fr">Une authentification est requise pour réduire la protection de cet ordinateur</message>
+    <icon_name>security-high</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/noctis/noctis-helper-relax</annotate>
+  </action>
+
+  <action id="org.noctis.net.kill">
+    <description>Cut every network connection</description>
+    <description xml:lang="fr">Couper toutes les connexions réseau</description>
+    <message>Authentication is required to cut the network</message>
+    <message xml:lang="fr">Une authentification est requise pour couper le réseau</message>
+    <icon_name>security-high</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/noctis/noctis-helper-kill</annotate>
+  </action>
+
+  <action id="org.noctis.net.restore">
+    <description>Restore the network after an emergency cut</description>
+    <description xml:lang="fr">Rétablir le réseau après une coupure d'urgence</description>
+    <message>Authentication is required to restore the network</message>
+    <message xml:lang="fr">Une authentification est requise pour rétablir le réseau</message>
+    <icon_name>security-high</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/noctis/noctis-helper-restore</annotate>
+  </action>
+
+  <action id="org.noctis.vpn.killswitch">
+    <description>Turn the VPN kill switch on or off</description>
+    <description xml:lang="fr">Activer ou désactiver le coupe-circuit VPN</description>
+    <message>Authentication is required to change the VPN kill switch</message>
+    <message xml:lang="fr">Une authentification est requise pour modifier le coupe-circuit VPN</message>
+    <icon_name>security-high</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/noctis/noctis-helper-vpn</annotate>
+  </action>
+
+  <action id="org.noctis.state.refresh">
+    <description>Refresh the security indicators</description>
+    <description xml:lang="fr">Actualiser les indicateurs de sécurité</description>
+    <message>Authentication is required to refresh the security indicators</message>
+    <message xml:lang="fr">Une authentification est requise pour actualiser les indicateurs de sécurité</message>
+    <icon_name>security-high</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/noctis/noctis-helper-state</annotate>
+  </action>
+
+  <action id="org.noctis.system.configure">
+    <description>Configure the boot menu, snapshots and updates</description>
+    <description xml:lang="fr">Configurer le démarrage, les instantanés et les mises à jour</description>
+    <message>Authentication is required to change the configuration of this computer</message>
+    <message xml:lang="fr">Une authentification est requise pour modifier la configuration de cet ordinateur</message>
+    <icon_name>security-high</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/noctis/noctis-helper-system</annotate>
+  </action>
+
+  <action id="org.noctis.module.manage">
+    <description>Install or remove an optional module</description>
+    <description xml:lang="fr">Installer ou supprimer un module facultatif</description>
+    <message>Authentication is required to install or remove a module</message>
+    <message xml:lang="fr">Une authentification est requise pour installer ou supprimer un module</message>
+    <icon_name>security-high</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/noctis/noctis-helper-module</annotate>
+  </action>
+</policyconfig>

@@ -16,6 +16,18 @@ Shape {
     preferredRendererType: Shape.CurveRenderer
 
     ShapePath {
+        strokeColor: Theme.alpha(root.color, 0.28 * root.color.a)
+        strokeWidth: root.weight * root.size / 24
+        fillColor: "transparent"
+        capStyle: ShapePath.RoundCap
+        scale: Qt.size(root.size / 24, root.size / 24)
+
+        PathSvg {
+            path: Icons.ghostOf(root.name)
+        }
+    }
+
+    ShapePath {
         strokeColor: root.color
         strokeWidth: root.weight * root.size / 24
         fillColor: "transparent"

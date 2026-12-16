@@ -4,10 +4,12 @@
 class NoctisError(Exception):
     code = 1
 
-    def __init__(self, message, **data):
+    def __init__(self, message, code=None, **data):
         super().__init__(message)
         self.message = message
         self.data = data
+        if code is not None:
+            self.code = code
 
 
 class UsageError(NoctisError):

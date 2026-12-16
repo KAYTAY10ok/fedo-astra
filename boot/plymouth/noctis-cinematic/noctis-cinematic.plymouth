@@ -1,0 +1,13 @@
+[Plymouth Theme]
+Name=Noctis Cinematic
+Description=Logo fade-in, thin progress line driven by the real boot progress, live unit names
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/noctis-cinematic
+ScriptFile=/usr/share/plymouth/themes/noctis-cinematic/noctis-cinematic.script
+ConsoleLogBackgroundColor=0x000000
+ConsoleLogTextColor=0xd8d8d8
+
+[script-env-vars]
+BrandName=Noctis

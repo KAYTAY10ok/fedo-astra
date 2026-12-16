@@ -8,6 +8,7 @@ Column {
     property string icon: "info"
     property string text: ""
     property string detail: ""
+    property real maxWidth: parent && parent.width > 40 ? Math.min(360, parent.width - 16) : 360
 
     spacing: 8
 
@@ -21,7 +22,7 @@ Column {
 
     Txt {
         anchors.horizontalCenter: parent.horizontalCenter
-        width: Math.min(implicitWidth, root.width || implicitWidth)
+        width: Math.min(implicitWidth, root.maxWidth)
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.Wrap
         kind: "dim"
@@ -31,7 +32,7 @@ Column {
     Txt {
         anchors.horizontalCenter: parent.horizontalCenter
         visible: text !== ""
-        width: Math.min(implicitWidth, root.width || implicitWidth)
+        width: Math.min(implicitWidth, root.maxWidth)
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.Wrap
         kind: "caption"

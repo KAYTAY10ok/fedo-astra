@@ -23,7 +23,8 @@ Singleton {
         security = typeof data.security === "number" ? data.security : packages.filter(p => p.security).length;
         lastCheck = data.last_check || data.checked || "";
         rebootRequired = data.reboot_required === true;
-        known = true;
+        // "available" is null until the first check.
+        known = data.available !== null;
     }
 
     function status(): void {

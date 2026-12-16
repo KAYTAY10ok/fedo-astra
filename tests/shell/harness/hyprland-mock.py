@@ -45,8 +45,9 @@ def windows():
 
 
 def workspaces():
-    ids = sorted({w["workspace"]["id"] for w in windows()} | {state["active"], 1, 2, 3, 4})
-    return [{"id": i, "name": str(i), "monitor": "HEADLESS-1", "monitorID": 0, "windows": sum(w["workspace"]["id"] == i for w in windows()),
+    used = [w["workspace"]["id"] for w in windows()]
+    ids = sorted({*used, state["active"], 1, 2, 3, 4})
+    return [{"id": i, "name": str(i), "monitor": "HEADLESS-1", "monitorID": 0, "windows": used.count(i),
              "hasfullscreen": False, "lastwindow": "0x0", "lastwindowtitle": "", "ispersistent": False, "tiledLayout": "dwindle"} for i in ids]
 
 
@@ -109,10 +110,12 @@ def serve(path, handler):
     server.listen(16)
     while True:
         conn, _ = server.accept()
-        threading.Thread(target=handler, args=(conn,), daemon=True).start()
+        handler(conn)
 
 
 def request_handler(conn):
+    # One request at a time, like the compositor: Quickshell relies on "workspaces" being
+    # answered before "clients" when it starts.
     with conn:
         data = conn.recv(65536).decode()
         if data:

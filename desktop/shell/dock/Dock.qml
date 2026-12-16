@@ -18,7 +18,9 @@ PanelWindow {
     readonly property real thickness: unit + pad * 2
     readonly property int edge: 8
     readonly property bool autohide: ShellState.dock.autohide || Ui.dockHidden
-    readonly property bool revealed: !autohide || hover.hovered || menuFor !== null
+    // The wallpaper carousel uses the same part of the screen.
+    readonly property bool covered: Ui.active === "wallpapers" && Ui.screen === screen && side === "bottom"
+    readonly property bool revealed: !covered && (!autohide || hover.hovered || menuFor !== null)
     property var menuFor: null
     property real pointer: -1
 

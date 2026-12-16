@@ -6,7 +6,7 @@ PopupSurface {
     id: root
 
     name: "battery"
-    cardWidth: 330
+    cardWidth: 372
 
     Column {
         width: parent.width
@@ -17,7 +17,16 @@ PopupSurface {
             page: "power"
         }
 
+        Txt {
+            visible: !Battery.present
+            width: parent.width
+            wrapMode: Text.Wrap
+            kind: "dim"
+            text: "Aucune batterie détectée : l'ordinateur est alimenté par le secteur."
+        }
+
         Row {
+            visible: Battery.present
             width: parent.width
             spacing: 18
 

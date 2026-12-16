@@ -1,0 +1,7 @@
+#!/usr/bin/bash
+# Runs after 20-grub.install (BLS file) and 95-set-boot-entry.install (default entry).
+[[ "$1" == add || "$1" == remove ]] || exit 0
+[[ -d /boot/grub2 && -d /boot/loader/entries ]] || exit 0
+/usr/libexec/noctis/noctis-boot-entry update || echo "noctis: the Ultra Performance entry was not updated" >&2
+# A cosmetic menu entry must never make a kernel transaction fail.
+exit 0

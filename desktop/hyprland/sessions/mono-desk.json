@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "id": "mono-desk",
+  "name": "Bureau monochrome",
+  "description": "À gauche la carte graphique au-dessus des ressources, à droite la matrice et la grande horloge au-dessus du visualiseur audio.",
+  "workspace": 1,
+  "focus": "system",
+  "tiles": [
+    {"id": "gpu", "class": "noctis-tile-gpu", "command": ["/usr/share/noctis/hypr/bin/noctis-tile", "gpu"]},
+    {"id": "matrix", "class": "noctis-tile-matrix", "command": ["/usr/share/noctis/hypr/bin/noctis-tile", "matrix"], "of": "gpu", "split": "right", "size": 0.5},
+    {"id": "system", "class": "noctis-tile-system", "command": ["/usr/share/noctis/hypr/bin/noctis-tile", "system"], "of": "gpu", "split": "down", "size": 0.65},
+    {"id": "audio", "class": "noctis-tile-audio", "command": ["/usr/share/noctis/hypr/bin/noctis-tile", "audio"], "of": "matrix", "split": "down", "size": 0.47},
+    {"id": "clock", "class": "noctis-tile-clock", "command": ["/usr/share/noctis/hypr/bin/noctis-tile", "clock"], "of": "matrix", "split": "right", "size": 0.5}
+  ]
+}

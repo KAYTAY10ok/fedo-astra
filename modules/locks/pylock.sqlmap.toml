@@ -1,0 +1,8 @@
+lock-version = "1.0"
+created-by = "uv"
+requires-python = ">=3.15"
+
+[[packages]]
+name = "sqlmap"
+version = "1.10.12"
+wheels = [{ url = "https://files.pythonhosted.org/packages/a4/bb/10a5e24cf2facd1f07b25d9a24b36d9effa338e8e68feaa52b5dac14d7b4/sqlmap-1.10.12-py2.py3-none-any.whl", upload-time = 2026-12-03T12:35:01Z, size = 8881496, hashes = { sha256 = "ed4d729181cfcf7dd3ebc4d3a18d7845aef346e7eeca1159e54e04d0812f58e8" } }]

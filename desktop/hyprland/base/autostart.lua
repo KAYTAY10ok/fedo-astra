@@ -15,6 +15,9 @@ hl.on("hyprland.start", function()
   hl.exec_cmd(string.format(
     "noctis session prepare; noctis wallpaperd & qs -p '%s' & exec noctis session start", shell))
 
+  -- Creates Documents, Pictures... in the user's language; nothing else does it outside Plasma.
+  hl.exec_cmd("xdg-user-dirs-update")
+
   for _, agent in ipairs(polkit_agents) do
     if noctis.exists(agent) then
       hl.exec_cmd(agent)

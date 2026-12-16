@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "id": "fibonacci-terminals",
+  "name": "Spirale de terminaux",
+  "description": "Un terminal prêt à l'emploi sur la moitié gauche, puis les ressources, la matrice, l'horloge et l'audio en spirale de Fibonacci.",
+  "workspace": 1,
+  "focus": "fetch",
+  "tiles": [
+    {"id": "fetch", "class": "noctis-tile-fetch", "command": ["/usr/share/noctis/hypr/bin/noctis-tile", "fetch"]},
+    {"id": "system", "class": "noctis-tile-system", "command": ["/usr/share/noctis/hypr/bin/noctis-tile", "system"], "of": "fetch", "split": "right", "size": 0.5},
+    {"id": "matrix", "class": "noctis-tile-matrix", "command": ["/usr/share/noctis/hypr/bin/noctis-tile", "matrix"], "of": "system", "split": "down", "size": 0.42},
+    {"id": "clock", "class": "noctis-tile-clock", "command": ["/usr/share/noctis/hypr/bin/noctis-tile", "clock"], "of": "matrix", "split": "left", "size": 0.55},
+    {"id": "audio", "class": "noctis-tile-audio", "command": ["/usr/share/noctis/hypr/bin/noctis-tile", "audio"], "of": "clock", "split": "down", "size": 0.42}
+  ]
+}

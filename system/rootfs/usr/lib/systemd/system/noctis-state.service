@@ -1,0 +1,16 @@
+[Unit]
+Description=Refresh the Noctis security indicators
+Documentation=file:///usr/share/doc/noctis/CONTRACTS.md
+After=firewalld.service dbus.service
+StartLimitIntervalSec=0
+
+# Started each time firewalld starts or stops (see firewalld.service.d/noctis-state.conf).
+[Service]
+Type=oneshot
+TimeoutStartSec=45s
+ExecStart=/usr/libexec/noctis/noctis-helper-state refresh
+StandardOutput=null
+ProtectSystem=strict
+ReadWritePaths=-/run/noctis
+ProtectHome=yes
+PrivateTmp=yes

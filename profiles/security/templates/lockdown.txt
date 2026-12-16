@@ -1,0 +1,17 @@
+Liste blanche du profil « Verrouillage »
+========================================
+
+Rien ne sort de l'ordinateur en dehors des règles écrites ici et du strict nécessaire
+pour obtenir une adresse (DHCP). Sans fichier « .conf », même le DNS est bloqué.
+
+La syntaxe est la même que dans /etc/noctis/egress.d/LISEZMOI :
+
+    protocole  port  [destination]
+
+Exemple (fichier /etc/noctis/lockdown.d/travail.conf) :
+
+    udp 53  9.9.9.9           # DNS
+    tcp 443 203.0.113.20      # un seul site, désigné par son adresse
+
+Les radios et les VPN s'autorisent dans /etc/noctis/security-options.conf.
+Après une modification :  noctis security apply lockdown

@@ -112,3 +112,9 @@ def profiles_user():
 
 def rollback():
     return state() / "rollback"
+
+
+def command():
+    """The noctis program itself, for what it starts in the background."""
+    installed = system("/usr/bin/noctis")
+    return installed if installed.is_file() else Path(__file__).resolve().parent.parent / "bin/noctis"
