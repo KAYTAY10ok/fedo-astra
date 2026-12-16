@@ -1,0 +1,14 @@
+{
+  "keys": [
+    {
+      "fingerprint": "4F50 A611 4CD5 C697 6A7F 1179 655A 4B02 F577 861E",
+      "owner": "Fedora (45) <fedora-45-primary@fedoraproject.org>",
+      "used_for": "fedora, updates"
+    },
+    {
+      "fingerprint": "64BB BF01 3D1C A5E4 BE5B 0552 C043 1042 0786 2204",
+      "owner": "COPR sdegler/hyprland",
+      "used_for": "Hyprland (retired from Fedora)"
+    }
+  ]
+}

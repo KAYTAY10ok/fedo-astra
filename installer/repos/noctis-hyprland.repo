@@ -1,0 +1,12 @@
+# Hyprland was retired from Fedora (releng #12969). This COPR provides the maintained build.
+# includepkgs keeps every other package on the Fedora repositories.
+[noctis-hyprland]
+name=Hyprland for Fedora $releasever (COPR sdegler/hyprland)
+baseurl=https://download.copr.fedorainfracloud.org/results/sdegler/hyprland/fedora-$releasever-$basearch/
+type=rpm-md
+enabled=1
+gpgcheck=1
+gpgkey=file:///usr/share/noctis/keys/copr-sdegler-hyprland.asc
+repo_gpgcheck=0
+skip_if_unavailable=True
+includepkgs=hypr*,aquamarine,mpvpaper,satty,swww,uwsm,xdg-desktop-portal-hyprland

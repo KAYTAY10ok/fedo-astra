@@ -1,0 +1,96 @@
+# Hyprland session, shell and daily applications.
+hyprland # copr
+hyprlock # copr
+hypridle # copr
+hyprpicker # copr
+xdg-desktop-portal-hyprland # copr
+uwsm # copr
+satty # copr
+mpvpaper # copr
+swww # copr
+quickshell
+matugen
+qt6-qtwayland
+qt6-qtsvg
+qt6-qtmultimedia
+qt6-qt5compat
+qt6-qtimageformats
+kf6-kimageformats
+xorg-x11-server-Xwayland
+xdg-desktop-portal
+xdg-desktop-portal-gtk
+xdg-utils
+xdg-user-dirs
+gnome-keyring
+kitty
+rofi
+btop
+nvtop
+cava
+cmatrix
+fastfetch
+cliphist
+wl-clipboard
+grim
+slurp
+playerctl
+brightnessctl
+ddcutil
+pavucontrol
+blueman
+network-manager-applet
+libnotify
+kvantum
+qt6ct
+adw-gtk3-theme
+papirus-icon-theme
+papirus-icon-theme-dark
+breeze-cursor-theme
+jetbrains-mono-fonts-all
+rsms-inter-fonts
+google-noto-sans-fonts
+google-noto-color-emoji-fonts
+fontawesome-fonts-all
+sddm
+# KDE Plasma fallback session
+plasma-desktop
+plasma-workspace
+plasma-nm
+plasma-nm-openvpn
+plasma-pa
+plasma-systemmonitor
+plasma-disks
+plasma-print-manager
+kwin
+kscreen
+kscreenlocker
+powerdevil
+bluedevil
+kinfocenter
+kde-gtk-config
+kde-cli-tools
+kdeplasma-addons
+breeze-gtk
+plasma-breeze
+polkit-kde
+kwalletmanager
+pam-kwallet
+sddm-kcm
+xdg-desktop-portal-kde
+# Daily applications
+dolphin
+dolphin-plugins
+ffmpegthumbs
+kio-extras
+konsole
+kate
+ark
+gwenview
+okular
+spectacle
+kcalc
+firefox
+mozilla-ublock-origin
+keepassxc
+mpv
+imv

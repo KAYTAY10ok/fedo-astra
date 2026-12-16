@@ -1,0 +1,26 @@
+# source | target | file mode     (directories are 0755; "x:" rules below add the executable bit)
+cli/noctis | /usr/lib/noctis/python/noctis | 0644
+cli/bin | /usr/bin | 0755
+helper | /usr/libexec/noctis | 0644
+desktop/hyprland | /usr/share/noctis/hypr | 0644
+desktop/shell | /usr/share/noctis/shell | 0644
+desktop/themes | /usr/share/noctis/theme | 0644
+desktop/kde | /usr/share/noctis/kde | 0644
+desktop/skel | /etc/skel | 0644
+profiles/graphics | /usr/share/noctis/profiles/graphics | 0644
+profiles/security | /usr/share/noctis/profiles/security | 0644
+modules | /usr/share/noctis/modules | 0644
+boot/grub/noctis | /usr/share/noctis/grub | 0644
+boot/plymouth | /usr/share/plymouth/themes | 0644
+login/sddm/noctis | /usr/share/sddm/themes/noctis | 0644
+wallpapers | /usr/share/noctis/wallpapers | 0644
+branding | /usr/share/noctis/branding | 0644
+installer/keys | /usr/share/noctis/keys | 0644
+installer/repos | /etc/yum.repos.d | 0644
+installer/target | /usr/lib/noctis/install | 0755
+docs | /usr/share/doc/noctis | 0644
+LICENSES | /usr/share/licenses/noctis | 0644
+system/rootfs | / | 0644
+boot/rootfs | / | 0644
+login/rootfs | / | 0644
+desktop/kde/rootfs | / | 0644

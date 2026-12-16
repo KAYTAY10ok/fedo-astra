@@ -1,0 +1,12 @@
+# Virtual machines (also required by noctis-sandbox disposable VMs).
+qemu-kvm
+libvirt-daemon-kvm
+libvirt-daemon-config-network
+libvirt-client
+virt-install
+virt-manager
+virt-viewer
+edk2-ovmf
+swtpm
+swtpm-tools
+guestfs-tools
