@@ -4,7 +4,7 @@
 #   --repo DIR   embed an offline repository made by build_offline_repo.sh (full edition)
 set -euo pipefail
 TOP=$(cd "$(dirname "$0")/.." && pwd)
-BASE=$TOP/../Noctis-work/base/Fedora-Everything-netinst-x86_64-45-1.4.iso
+BASE=/var/tmp/noctis/base/Fedora-Everything-netinst-x86_64-45-1.4.iso
 REPO=
 OUT=
 while (($#)); do

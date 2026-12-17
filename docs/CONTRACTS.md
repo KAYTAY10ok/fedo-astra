@@ -219,10 +219,20 @@ borders, btop, cava, fastfetch, hyprlock, GTK (adw-gtk3 + `gtk.css`), Qt (qt6ct 
 | `wallpapers/` | `/usr/share/noctis/wallpapers/` |
 | `modules/*.json` | `/usr/share/noctis/modules/` |
 | `branding/` | `/usr/share/noctis/branding/` |
+| `desktop/kde/rootfs/`, `boot/rootfs/`, `login/rootfs/` | `/` |
+| `installer/keys/` | `/usr/share/noctis/keys/` (`trusted-keys.json`, pinned keys) |
+| `installer/repos/` | `/etc/yum.repos.d/` |
+| `installer/target/` | `/usr/lib/noctis/install/` (`configure.sh`, `boot.sh`, can be run again as root) |
 
-ISO additions: `/noctis.ks` (inst.ks) and `/noctis/` (`assistant/`, `payload.tar.zst`,
-`manifest.json`, `repos/`, `keys/`). Optional offline repository: ext4 GPT partition labelled
-`NOCTIS_REPO` on the same key, directory `noctis-repo/`, every RPM signature-checked at build.
+ISO additions to the official Fedora netinst image:
+
+| Path on the ISO | Content |
+| --- | --- |
+| `/noctis.ks` | kickstart, passed with `inst.ks` |
+| `/updates.img` | overlay of the installer runtime: assistant and pinned keys in `/usr/share/noctis-installer/`, signature enforcement, artwork |
+| `/noctis/payload.tar.zst` + `.sha256` + `.manifest` | files installed on the target, verified before extraction |
+| `/noctis/packages/*.list` | package lists read by the assistant |
+| `/noctis/repo/` (full edition only) | offline repository, every RPM signature-checked at build and again before the installation |
 
 Login manager: **SDDM** (Fedora package, themeable in QML). The Plasma Login Manager 6.8 package
 ships no theme directory, so it cannot carry the requested welcome and profile animations.

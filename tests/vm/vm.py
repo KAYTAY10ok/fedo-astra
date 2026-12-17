@@ -3,6 +3,8 @@
 
 vm.py start NAME [--iso F] [--disk F[:SIZE]]... [--firmware uefi|secureboot|bios] [--mem MiB] [--cpus N]
                  [--net user|none] [--boot cdrom|disk] [--iso-as usb|cdrom] [--gl] [--append TEXT] [--ssh PORT]
+                 [--tests DIR] [--results FILE]   DIR becomes a read-only disk labelled NOCTISTEST; FILE is a raw
+                 64 MiB disk (serial "results") that the guest writes a tar archive to
 vm.py shot NAME FILE.png          vm.py type NAME TEXT [--layout us|ch-fr]
 vm.py key NAME KEY[+KEY]...       vm.py read NAME                vm.py status|stop|kill|reset NAME
 vm.py wait NAME TEXT [--timeout S] [--shot FILE]   waits until TEXT is readable on the screen (tesseract)
@@ -123,6 +125,17 @@ def start(a):
     for image in a.extra or []:
         cmd += ["-drive", f"if=none,id=x{index},file={image},format=raw,readonly=on", "-device", f"virtio-blk-pci,drive=x{index}"]
         index += 1
+    if a.tests:
+        image = f"{d}/tests.iso"
+        subprocess.run(["xorriso", "-as", "mkisofs", "-quiet", "-V", "NOCTISTEST", "-J", "-r", "-o", image, a.tests],
+                       check=True)
+        cmd += ["-drive", f"if=none,id=tests,file={image},format=raw,readonly=on",
+                "-device", "virtio-blk-pci,drive=tests,serial=tests"]
+    if a.results:
+        with open(a.results, "wb") as f:
+            f.truncate(64 * 1024 ** 2)
+        cmd += ["-drive", f"if=none,id=results,file={a.results},format=raw,cache=unsafe",
+                "-device", "virtio-blk-pci,drive=results,serial=results"]
     if a.net == "user":
         forward = f",hostfwd=tcp:127.0.0.1:{a.ssh}-:22" if a.ssh else ""
         cmd += ["-netdev", "user,id=n0" + forward, "-device", "virtio-net-pci,netdev=n0"]
@@ -180,7 +193,7 @@ def main():
     s = sub.add_parser("start")
     s.add_argument("name")
     for opt, kw in (("--iso", {}), ("--kernel", {}), ("--initrd", {}), ("--append", {}),
-                    ("--disk", {"action": "append"}), ("--extra", {"action": "append"}),
+                    ("--disk", {"action": "append"}), ("--extra", {"action": "append"}), ("--tests", {}), ("--results", {}),
                     ("--firmware", {"default": "uefi", "choices": ["uefi", "secureboot", "bios"]}),
                     ("--mem", {"type": int, "default": 6144}), ("--cpus", {"type": int, "default": 6}),
                     ("--net", {"default": "user", "choices": ["user", "none"]}), ("--ssh", {"type": int}),
