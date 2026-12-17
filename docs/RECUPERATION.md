@@ -44,7 +44,7 @@ Un instantané est sur le même disque : il ne protège pas d'une panne ou d'un 
 3. `chroot /mnt/sysroot`, puis selon le cas :
    * menu de démarrage : `/usr/lib/noctis/install/boot.sh cinematic true` (`false` sans double démarrage) ;
    * chargeur UEFI : `dnf reinstall shim-x64 grub2-efi-x64` (Internet nécessaire) ;
-   * configuration complète : `/usr/lib/noctis/install/configure.sh`, sans risque si on la relance.
+   * configuration complète : `/usr/lib/noctis/install/configure.sh`, sans risque si on la relance : le niveau de sécurité, le coupe-circuit VPN, le pare-feu, les mises à jour automatiques et les comptes ne sont pas réinitialisés, mais les services de base sont réactivés et le thème GRUB réécrit.
 4. `exit`, `reboot`.
 
 ## Windows ne démarre plus

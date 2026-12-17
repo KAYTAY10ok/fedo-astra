@@ -63,6 +63,9 @@ IPv6 de voisinage (`ICMP6, router solicitation` ou `neighbor`).
 
 **7. Compter.** `sudo nft list counters table inet noctis_killswitch` : `blocked_out` a augmenté.
 
+**8. Ajouter un VPN.** Un serveur ajouté ou modifié après l'activation reste bloqué, car un programme de votre session
+peut créer une connexion sans mot de passe. `noctis vpn killswitch on`, une nouvelle fois, l'autorise.
+
 Si le VPN ne se reconnecte plus, l'adresse de son serveur a pu changer. Désactivez le coupe-circuit, connectez-vous,
 réactivez-le.
 

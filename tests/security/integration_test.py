@@ -178,7 +178,10 @@ def killswitch():
     source.write_text(source.read_text().replace(":4433", ":4500"))
     source.chmod(0o600)
     time.sleep(3)
-    check("an edited connection updates the rules (path unit)", "198.51.100.23 . udp . 4500" in sh("nft", "list", "table", "inet", "noctis_killswitch"))
+    rules = sh("nft", "list", "table", "inet", "noctis_killswitch")
+    check("a server added later stays blocked (path unit)", ". udp . 4500" not in rules and live().get("killswitch_unapproved") == 1, live())
+    code, _ = helper("vpn", "killswitch", "on")
+    check("until an administrator turns the kill switch on again", code == 0 and "198.51.100.23 . udp . 4500" in sh("nft", "list", "table", "inet", "noctis_killswitch"))
 
 
 def emergency():

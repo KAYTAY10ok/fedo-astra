@@ -15,7 +15,8 @@ noctis security apply secure-network    changer de niveau
 ```
 
 Durcir est immédiat. Assouplir demande le mot de passe d'un administrateur. Le choix est conservé au redémarrage, et les
-règles sont chargées avant que le réseau ne démarre.
+règles sont chargées avant que le réseau ne démarre. Restaurer un instantané ne l'assouplit pas : le niveau le plus strict
+des deux et le coupe-circuit VPN sont conservés.
 
 ## Ce que change chaque niveau
 
@@ -31,7 +32,7 @@ règles sont chargées avant que le réseau ne démarre.
 | Montage automatique des clés | oui | oui | non |
 | Historique du presse-papiers | conservé | conservé | effacé |
 | Impression, serveur SSH | inchangés | inchangés | arrêtés |
-| Mises à jour de sécurité automatiques | oui | oui | suspendues |
+| Mises à jour de sécurité automatiques | oui, sauf si vous les avez désactivées | de même | suspendues |
 
 Les périphériques USB déjà branchés continuent de fonctionner en Verrouillage.
 
@@ -43,7 +44,7 @@ Les périphériques USB déjà branchés continuent de fonctionner en Verrouilla
 | --- | --- |
 | `LAN_DISCOVERY` | Quotidien : trouver les imprimantes et appareils du réseau local |
 | `LOCKDOWN_ALLOW_WIFI`, `_BLUETOOTH`, `_WWAN` | Verrouillage : garder cette radio |
-| `LOCKDOWN_ALLOW_VPN` | Verrouillage : garder les VPN déjà configurés |
+| `LOCKDOWN_ALLOW_VPN` | Verrouillage : garder les VPN configurés à l'activation |
 | `LOCKDOWN_OFFLINE` | Verrouillage : couper aussi le câble |
 
 ## Coupure d'urgence

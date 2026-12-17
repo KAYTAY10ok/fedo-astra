@@ -1,5 +1,6 @@
 """Backups: system snapshots (helper), archives of the personal configuration, restic for everything else."""
 import contextlib
+import errno
 import io
 import json
 import os
@@ -59,22 +60,48 @@ def _folder():
     return paths.state() / "backups"
 
 
+def _stem(file):
+    return file.name.removesuffix(".tar.gz")
+
+
 def _skip(information):
     parts = Path(information.name).parts
     return None if len(parts) > 2 and parts[1] == "noctis" and parts[2] in KEPT or not (information.isfile() or information.isdir()) else information
 
 
-def archive(reason, automatic=False):
-    """Save ~/.config/noctis and ~/.config/hypr. Returns the identifier."""
+def _add(tar, source, name, warnings, parents=()):
+    """tar.add() that names the links leading nowhere, or back to a parent, instead of failing."""
+    try:
+        entry = tar.gettarinfo(source, name)
+    except OSError as error:
+        if source.is_symlink() and error.errno in (errno.ENOENT, errno.ENOTDIR, errno.ELOOP):
+            warnings.append(f"Lien sans cible, absent de la sauvegarde : {paths.display(source)}")
+            return
+        raise
+    if entry is None or _skip(entry) is None:
+        return
+    if not entry.isdir():
+        with open(source, "rb") as stream:
+            tar.addfile(entry, stream)
+        return
+    place = os.path.realpath(source)
+    if place in parents:
+        warnings.append(f"Lien vers un dossier parent, absent de la sauvegarde : {paths.display(source)}")
+        return
+    tar.addfile(entry)
+    for child in sorted(source.iterdir()):
+        _add(tar, child, f"{name}/{child.name}", warnings, (*parents, place))
+
+
+def archive(reason, automatic=False, warnings=None):
+    """Save ~/.config/noctis and ~/.config/hypr. Returns the identifier. What could not be saved is
+    added to warnings."""
     present = [name for name in PARTS if (paths.config_home() / name).is_dir()]
     if not present:
         raise NoctisError("Aucune configuration personnelle à sauvegarder.")
     _folder().mkdir(parents=True, exist_ok=True, mode=0o700)
-    stem = base = f"{'auto' if automatic else 'config'}-{time.strftime('%Y%m%d-%H%M%S')}"
-    serial = 1
-    while (_folder() / f"{stem}.tar.gz").exists():
-        serial += 1
-        stem = f"{base}-{serial}"
+    family = "auto" if automatic else "config"
+    stem = f"{family}-{util.next_stamp(_stem(file) for file in _folder().glob(f'{family}-*.tar.gz'))}"
     temporary = _folder() / f".{stem}.partial"
     meta = json.dumps({"date": time.strftime("%Y-%m-%dT%H:%M:%S"), "reason": reason, "version": __version__,
                        "profile": state.current_profile()}, ensure_ascii=False).encode()
@@ -85,14 +112,14 @@ def archive(reason, automatic=False):
             entry.size, entry.mtime = len(meta), int(time.time())
             tar.addfile(entry, io.BytesIO(meta))
             for name in present:
-                tar.add(paths.config_home() / name, f"config/{name}", filter=_skip)
+                _add(tar, paths.config_home() / name, f"config/{name}", [] if warnings is None else warnings)
         os.chmod(temporary, 0o600)
         temporary.rename(_folder() / f"{stem}.tar.gz")
     except (OSError, tarfile.TarError) as error:
         raise NoctisError(f"Sauvegarde impossible : {error}") from None
     finally:
         temporary.unlink(missing_ok=True)
-    for old in sorted(_folder().glob("auto-*.tar.gz"))[:-AUTOMATIC_KEEP]:
+    for old in sorted(_folder().glob("auto-*.tar.gz"), key=lambda file: util.stamp_key(_stem(file)))[:-AUTOMATIC_KEEP]:
         old.unlink(missing_ok=True)
     return stem
 
@@ -110,7 +137,7 @@ def configurations():
     """Archives and rollback points, newest first."""
     rows = [{"id": point["id"], "date": point["date"], "reason": point["reason"], "kind": "point"} for point in engine.points()]
     for file in _folder().glob("*.tar.gz"):
-        stem = file.name.removesuffix(".tar.gz")
+        stem = _stem(file)
         if _ARCHIVE.fullmatch(stem):
             meta = _meta(file)
             rows.append({"id": stem, "date": str(meta.get("date", "")), "reason": str(meta.get("reason", "")) or "Sauvegarde", "kind": "archive",
@@ -133,6 +160,28 @@ def _extract(file, target):
         tar.extractall(target, members, filter="data")
 
 
+def _keep(previous, current):
+    """Bring along what archives leave out. What gets regenerated is copied, so that a refused
+    restoration finds the old files; wallpapers can be large and are only moved."""
+    if (previous / "generated").is_dir() and not (current / "generated").exists():
+        shutil.copytree(previous / "generated", current / "generated", symlinks=True)
+    if (previous / "wallpapers").exists() and not (current / "wallpapers").exists():
+        (previous / "wallpapers").rename(current / "wallpapers")
+
+
+def _put_back(work, home, names):
+    """Undo a restoration from what is on disk, whatever the step it stopped at."""
+    for name in names:
+        previous, current = work / f"previous-{name}", home / name
+        saved = previous.exists() or previous.is_symlink()
+        if not (work / "config" / name).exists():  # the restored copy is in place
+            if saved and name == "noctis" and (current / "wallpapers").exists() and not (previous / "wallpapers").exists():
+                (current / "wallpapers").rename(previous / "wallpapers")
+            current.rename(work / f"refused-{name}")
+        if saved:
+            previous.rename(current)
+
+
 def restore_configuration(identifier):
     """Return to an archive or to a rollback point. The current state is archived first."""
     if not _ARCHIVE.fullmatch(identifier):
@@ -141,40 +190,31 @@ def restore_configuration(identifier):
     file = _folder() / f"{identifier}.tar.gz"
     if not file.is_file():
         raise NoctisError(f"Sauvegarde inconnue : {identifier}")
-    home = paths.config_home()
+    home, warnings = paths.config_home(), []
     with util.lock():
-        safety = archive(f"Avant restauration de {identifier}", automatic=True) if any((home / name).is_dir() for name in PARTS) else None
+        safety = archive(f"Avant restauration de {identifier}", automatic=True, warnings=warnings) if any((home / name).is_dir() for name in PARTS) else None
         with tempfile.TemporaryDirectory(prefix=".noctis-restore-", dir=home) as directory:
             work = Path(directory)
             try:
                 _extract(file, work)
             except (OSError, tarfile.TarError, EOFError) as error:
                 raise NoctisError(f"Archive endommagée : {error}") from None
-            swapped = []
+            names = [name for name in PARTS if (work / "config" / name).is_dir()]
             try:
-                for name in PARTS:
-                    fresh = work / "config" / name
-                    if not fresh.is_dir():
-                        continue
-                    previous = work / f"previous-{name}"
-                    existed = (home / name).exists() or (home / name).is_symlink()
-                    if existed:
-                        (home / name).rename(previous)
-                    swapped.append((name, previous if existed else None))
-                    fresh.rename(home / name)
-                    for kept in KEPT if name == "noctis" and existed else ():
-                        if (previous / kept).exists() and not (home / name / kept).exists():
-                            shutil.copytree(previous / kept, home / name / kept, symlinks=True)
+                for name in names:
+                    if (home / name).exists() or (home / name).is_symlink():
+                        (home / name).rename(work / f"previous-{name}")
+                    (work / "config" / name).rename(home / name)
+                _keep(work / "previous-noctis", home / "noctis")
                 result = engine.activate(state.load(), f"restauration de {identifier}", keep_point=False)
-            except (NoctisError, OSError) as error:
-                for name, previous in reversed(swapped):
-                    if (home / name).exists():
-                        (home / name).rename(work / f"refused-{name}")
-                    if previous is not None:
-                        previous.rename(home / name)
+            except BaseException as error:
+                # Ctrl+C included: the temporary directory holds the only copy and is about to go.
+                _put_back(work, home, names)
+                if not isinstance(error, (NoctisError, OSError)):
+                    raise
                 message = error.message if isinstance(error, NoctisError) else str(error)
                 raise NoctisError(f"Restauration annulée, votre configuration est intacte : {message}") from None
-    return {"id": identifier, "kind": "archive", "profile": result["profile"]["id"], "previous": safety, "warnings": result["warnings"]}
+    return {"id": identifier, "kind": "archive", "profile": result["profile"]["id"], "previous": safety, "warnings": warnings + result["warnings"]}
 
 
 # External backup ------------------------------------------------------------------------------

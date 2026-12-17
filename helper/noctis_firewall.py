@@ -129,7 +129,8 @@ def _chain(name, hook, statements, priority="filter - 5"):
 
 def render_egress(mode, rules=(), vpn_endpoints=(), allow_vpn=True):
     """Outbound policy. "restricted" = usual secure protocols plus the administrator's list,
-    "allowlist" = only the administrator's list, with inbound closed as well."""
+    "allowlist" = only the administrator's list, with inbound closed as well.
+    vpn_endpoints: "restricted" opens their ports, "allowlist" only these addresses (no names)."""
     if mode not in ("restricted", "allowlist"):
         raise ValueError(mode)
     strict = mode == "allowlist"
@@ -146,10 +147,13 @@ def render_egress(mode, rules=(), vpn_endpoints=(), allow_vpn=True):
                 "tcp dport 1194 accept",
                 "meta l4proto esp accept",
             ]
-        for proto, port in sorted({(item.proto, item.port) for item in vpn_endpoints}):
-            allowed.append(f"{proto} dport {port} accept")
         if strict:
+            for item in sorted(set(vpn_endpoints)):
+                server = ipaddress.ip_address(item.host)
+                allowed.append(f"{'ip' if server.version == 4 else 'ip6'} daddr {server.compressed} {item.proto} dport {item.port} accept")
             allowed.append(f"meta oifkind {TUNNEL_KINDS} accept")
+        else:
+            allowed += [f"{proto} dport {port} accept" for proto, port in sorted({(item.proto, item.port) for item in vpn_endpoints})]
     allowed += list(rules)
 
     verdict = "drop" if strict else "reject with icmpx admin-prohibited"

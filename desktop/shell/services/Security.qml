@@ -22,11 +22,17 @@ Singleton {
     property bool connectionsReady: false
     property int connectionUsers: 0
     property var lastCut: null
+    // The report is only rewritten on network and Noctis events: SELinux is read again with each report.
+    property string selinuxLive: ""
 
     readonly property string level: state.profile || "daily"
     readonly property string levelName: (levels.find(l => l.id === level) || { name: level }).name
     readonly property bool cut: state.network_cut === true || state.panic === true
     readonly property var vpn: state.vpn || ({ active: false, name: null, killswitch: false })
+    readonly property string selinux: selinuxLive || state.selinux || ""
+    // Noctis packet filter tables that the level or the kill switch needs but that are not loaded.
+    readonly property var degraded: Array.isArray(state.degraded) ? state.degraded : []
+    readonly property var tableNames: ({ "noctis_egress": "filtrage des connexions sortantes", "noctis_killswitch": "coupure d'urgence du VPN" })
 
     readonly property var alerts: {
         if (!known)
@@ -34,14 +40,16 @@ Singleton {
         const found = [];
         if (cut)
             found.push({ kind: "danger", text: "Toutes les communications sont coupées." });
-        if (state.selinux && state.selinux !== "enforcing")
-            found.push({ kind: "danger", text: "SELinux n'est pas en mode enforcing (" + state.selinux + ")." });
+        if (degraded.length > 0)
+            found.push({ kind: "danger", text: "Niveau « " + levelName + " » demandé, mais des règles manquent : " + degraded.map(t => tableNames[t] || t).join(", ") + ". Appliquez le niveau à nouveau." });
+        if (state.partial === true)
+            found.push({ kind: "warning", text: "Le rapport du service de sécurité est absent : seul le niveau configuré est connu." });
+        if (selinux && selinux !== "enforcing")
+            found.push({ kind: "danger", text: "SELinux n'est pas en mode enforcing (" + selinux + ")." });
         if (state.firewall && state.firewall !== "running")
             found.push({ kind: "danger", text: "Le pare-feu n'est pas actif (" + state.firewall + ")." });
         if (vpn.killswitch && !vpn.active && !cut)
             found.push({ kind: "warning", text: "La coupure d'urgence du VPN bloque le trafic : aucun VPN n'est actif." });
-        for (const a of state.alerts || [])
-            found.push(typeof a === "string" ? { kind: "warning", text: a } : { kind: a.kind || a.level || "warning", text: a.text || a.message || "" });
         return found;
     }
     readonly property bool alarming: alerts.some(a => a.kind === "danger")
@@ -60,6 +68,9 @@ Singleton {
             state = doc;
             known = true;
         }
+        Cli.exec(["getenforce"], result => {
+            root.selinuxLive = result.ok ? result.text.trim().toLowerCase() : "";
+        });
     }
 
     function loadLevels(): void {
@@ -74,7 +85,7 @@ Singleton {
         Cli.noctis(["vpn", "list"], result => {
             vpnError = result.ok ? "" : result.error;
             const raw = result.ok ? Array.isArray(result.data) ? result.data : result.data.vpns || result.data.connections || [] : [];
-            vpns = raw.map(v => ({ name: v.name, type: v.type || "", active: Boolean(v.active) || (vpn.active && vpn.name === v.name) }));
+            vpns = raw.map(v => ({ name: v.name, uuid: v.uuid || "", type: v.type || "", active: Boolean(v.active) || (vpn.active && vpn.name === v.name) }));
         }, { silent: true });
     }
 
@@ -87,7 +98,9 @@ Singleton {
     }
 
     function setVpn(name: string, up: bool): void {
-        Cli.noctis(up ? ["vpn", "up", name] : ["vpn", "down"], () => {
+        // Names can be duplicated; without a target, "vpn down" would stop every tunnel.
+        const entry = vpns.find(v => v.name === name);
+        Cli.noctis(["vpn", up ? "up" : "down", entry && entry.uuid ? entry.uuid : name], () => {
             refresh();
             loadVpns();
         }, { key: "vpn-" + name, title: "VPN « " + name + " »" });

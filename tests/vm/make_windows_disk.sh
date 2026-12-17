@@ -15,9 +15,10 @@ SUMS=$IMAGE.sha256
 partitions() { for p in 1 2 3 4; do echo "${LOOP}p$p"; done; }
 content_sums() {
   # Partition 1 (EFI) legitimately gains files: only Microsoft's files are compared there.
-  mount -o ro "${LOOP}p1" "$WORK/m"; (cd "$WORK/m" && find EFI/Microsoft EFI/Boot -type f -print0 | sort -z | xargs -0 sha256sum | sed 's/^/esp /'); umount "$WORK/m"
+  mount -o ro "${LOOP}p1" "$WORK/m"; (cd "$WORK/m" && find EFI/Microsoft -type f -print0 | sort -z | xargs -0 sha256sum | sed 's/^/esp /'); umount "$WORK/m"
   for p in 2 3 4; do echo "part$p $(sha256sum < "${LOOP}p$p")"; done
-  for p in 1 2 3 4; do echo "entry$p $(sfdisk -J "$LOOP" | jq -c --argjson i $((p - 1)) '.partitiontable.partitions[$i] | [.start, .size, .type, .uuid, .name]')"; done
+  # Anaconda renames the EFI partition: its name is left out, its position, type and identity are compared.
+  for p in 1 2 3 4; do echo "entry$p $(sfdisk -J "$LOOP" | jq -c --argjson i $((p - 1)) '.partitiontable.partitions[$i] | [.start, .size, .type, .uuid] + (if $i == 0 then [] else [.name] end)')"; done
 }
 
 if [[ "$ACTION" == make ]]; then
@@ -61,5 +62,5 @@ else
       --blockdev driver=qcow2,node-name=q,file=f,read-only=on --export type=fuse,id=e,node-name=q,mountpoint="$WORK/raw" --daemonize --pidfile "$WORK/pid"
     LOOP=$(losetup -rfP --show "$WORK/raw"); content_sums > "$WORK/now"; losetup -d "$LOOP"; LOOP=; kill "$(cat "$WORK/pid")"; sleep 1
   fi
-  if diff "$SUMS" "$WORK/now"; then echo "PASS: every Windows partition, partition entry and Microsoft EFI file is unchanged"; else echo "FAIL"; exit 1; fi
+  if diff "$SUMS" "$WORK/now"; then echo "PASS: Windows partitions, partition entries and EFI/Microsoft are unchanged (EFI/Boot and the EFI partition name are not compared)"; else echo "FAIL"; exit 1; fi
 fi

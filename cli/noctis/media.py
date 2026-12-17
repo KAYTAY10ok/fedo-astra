@@ -1,6 +1,7 @@
 """Wallpaper files: type detection, still frames and thumbnails."""
 import hashlib
 import os
+import re
 from pathlib import Path
 
 from . import paths, util
@@ -8,6 +9,14 @@ from .errors import NoctisError
 
 IMAGES = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".jxl", ".avif"}
 VIDEOS = {".mp4", ".webm", ".mkv", ".mov", ".avi", ".m4v"}
+# Paths end up in configuration files: a line break there would start a directive of its own, and a
+# name that is not UTF-8 cannot be written at all.
+_UNSAFE = re.compile(r"[\x00-\x1f\x7f\ud800-\udfff]")
+
+
+def writable(path):
+    """True when the path can be written in a configuration file."""
+    return not _UNSAFE.search(str(path))
 
 
 def kind(path):

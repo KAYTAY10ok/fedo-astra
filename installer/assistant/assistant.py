@@ -37,6 +37,45 @@ WARNINGS = {
     "hibernation-unknown": "L'état d'hibernation de Windows n'a pas pu être lu. Éteins Windows complètement "
                            "(« shutdown /s /t 0 ») avant d'installer.",
     "recovery": "Une partition de récupération existe sur ce disque. Elle sera conservée.",
+    "fedora-loader": "Ce disque démarre déjà une Fedora. Noctis utilise le même dossier de démarrage (EFI/fedora) : "
+                     "les fichiers de l'ancienne Fedora restent, mais son chargeur est remplacé. Elle se lancera "
+                     "depuis le menu de Noctis, et non plus depuis celui du firmware. Une mise à jour de son "
+                     "chargeur (shim, grub2) peut ensuite reprendre la place de celui de Noctis.",
+}
+NOTHING_CHANGED = "\n\nRien n'a été modifié."
+WRONG_MODE = ("Mode de démarrage incompatible",
+              "Cette clé a démarré dans un mode différent de celui du système déjà installé. Redémarre et choisis "
+              "l'entrée correspondante de la clé dans le menu du firmware (UEFI pour un Windows récent).")
+# In order of importance: only the first one is shown.
+BLOCKERS = {
+    "no-table": ("Pas de partitions sur ce disque",
+                 "Contenu actuel : {contents}.\n\nCe mode s'installe dans l'espace libre d'un disque déjà partitionné. "
+                 "Pour donner ce disque entier à Noctis, reviens en arrière et choisis « Noctis seul sur un disque » : "
+                 "tout son contenu sera effacé."),
+    "mbr-uefi": WRONG_MODE,
+    "bios-gpt": WRONG_MODE,
+    "fedora-encrypted": ("Fedora chiffrée sur ce disque",
+                         "Ce disque démarre une Fedora et contient une partition chiffrée. Noctis utiliserait le même "
+                         "dossier de démarrage (EFI/fedora) et la Fedora chiffrée ne pourrait plus démarrer.\n\n"
+                         "Choisis un autre disque pour Noctis."),
+    "esp-full": ("Partition EFI presque pleine",
+                 "Il faut au moins 20 Mio libres dans la partition de démarrage EFI ({efi}). Sinon, ni Noctis ni "
+                 "peut-être Windows ne démarreraient.\n\nFais de la place dans cette partition depuis le système "
+                 "existant, ou choisis un autre disque."),
+    "mbr-full": ("Aucune partition ne peut être ajoutée",
+                 "Ce disque utilise l'ancienne table MBR, limitée à quatre partitions principales, et l'espace libre "
+                 "n'est pas utilisable. Réduire un volume n'y changera rien.\n\nChoisis un autre disque, ou "
+                 "sauvegarde puis supprime toi-même une partition dont tu n'as plus besoin."),
+    "leftovers": ("Une installation de Noctis a été interrompue",
+                  "Elle a déjà créé ces partitions : {leftovers}. Elles occupent l'espace que tu avais libéré. Ne "
+                  "réduis pas Windows une seconde fois.\n\nSupprime seulement ces partitions, depuis la Gestion des "
+                  "disques de Windows ou le mode expert de cette clé, puis recommence. Vérifie leur taille avant de "
+                  "les supprimer."),
+    "space": ("Espace libre insuffisant",
+              "Le plus grand espace non partitionné fait {largest} ; il en faut au moins 40 Gio.\n\nDans Windows : "
+              "clic droit sur Démarrer > Gestion des disques > clic droit sur C: > Réduire le volume. Laisse l'espace "
+              "obtenu « non alloué », éteins complètement Windows, puis relance cette clé.\n\nNoctis ne réduit jamais "
+              "une partition Windows à ta place."),
 }
 
 
@@ -54,10 +93,35 @@ def hash_password(password):
 
 
 def contents(disk):
-    if disk["systems"]:
-        return ", ".join(dict.fromkeys(disk["systems"]))
-    count = len(disk["partitions"])
-    return f"{count} partition(s), aucun système reconnu" if count else "vide"
+    """One line describing what is on a disk. "vide" is only said of a disk without any known signature."""
+    found = list(dict.fromkeys(disk["systems"]))
+    whole, parts = disk["whole"], disk["partitions"]
+    kinds = {"encrypted": "données chiffrées (LUKS)", "lvm": "volumes LVM", "raid": "membre d'un ensemble RAID"}
+    if whole:
+        kind = kinds.get(whole["role"]) or f"données au format {whole['fstype']}"
+        found.append(kind + (f" « {whole['label']} »" if whole["label"] else "") + ", sans partition")
+    if parts and not disk["systems"]:
+        found.append(f"{len(parts)} partition(s), aucun système reconnu")
+    for role, kind in kinds.items():
+        names = [p["name"] for p in parts if p["role"] == role]
+        if names:
+            found.append(f"{kind} sur {', '.join(names)}")
+    found += [f"démarrage de {name}" for name in detect.orphan_loaders(disk)]
+    if disk["leftovers"]:
+        found.append("installation de Noctis interrompue")
+    return ", ".join(found) or "vide"
+
+
+def partition_list(disk):
+    return ", ".join(f"{p['name']} ({detect.human(p['size'])})" for p in disk["partitions"]
+                     if p["name"] in disk["leftovers"])
+
+
+def lost_loaders(choices):
+    """Loaders of systems not found on the chosen disk that the installation removes: all of them when erasing,
+    only Fedora's in free space mode, since Noctis replaces the EFI/fedora folder."""
+    lost = detect.orphan_loaders(choices["disk"]) if choices["mode"] in ("erase", "free") else []
+    return lost if choices["mode"] == "erase" else [name for name in lost if name == "Fedora"]
 
 
 class Assistant:
@@ -67,7 +131,7 @@ class Assistant:
             "mode": None, "lang": "fr_CH.UTF-8", "keyboard": "ch-fr", "source": "offline", "timezone": "Europe/Zurich",
             "hostname": "noctis", "bundles": ["dev", "virt", "security"], "graphics": "cinematic",
             "security": "daily", "boot_mode": "cinematic", "encrypt": True, "passphrase": "",
-            "disk": None, "user": {"name": "", "gecos": "", "password_hash": ""},
+            "disk": None, "other_disks": [], "user": {"name": "", "gecos": "", "password_hash": ""},
         }
         self.has_offline = os.path.isdir(os.path.join(MEDIA, "repo", "repodata"))
 
@@ -168,8 +232,8 @@ class Assistant:
         self.ui.busy("Disques", "Analyse des disques en lecture seule…")
         found = detect.disks()
         items = [(f"{d['name']}   {d['model']}   {detect.human(d['size'])}",
-                  f"N° de série {d['serial'] or 'inconnu'} · {contents(d)}"
-                  + (" · disque amovible" if d["removable"] else "") + (" · trop petit" if d["too_small"] else ""),
+                  contents(d) + (" · disque amovible" if d["removable"] else "")
+                  + (" · trop petit" if d["too_small"] else "") + f" · série {d['serial'] or 'inconnue'}",
                   not d["too_small"]) for d in found]
         if not any(i[2] for i in items):
             self.ui.message("Disques", "Aucun disque d'au moins 40 Gio n'est disponible. La clé d'installation n'est "
@@ -178,26 +242,43 @@ class Assistant:
             raise Back
         n = self.ui.menu("Sur quel disque ?", items, intro="La clé d'installation n'apparaît pas dans cette liste.")
         self.c["disk"] = found[n]
+        self.c["other_disks"] = found[:n] + found[n + 1:]
+
+    def loader_notes(self):
+        """Effects on systems that are not on the chosen disk."""
+        notes = []
+        lost = lost_loaders(self.c)
+        if lost:
+            notes.append(f"Ce disque contient le chargeur de démarrage de : {', '.join(lost)}. Ce système n'a pas été "
+                         "trouvé sur ce disque : s'il est installé sur un autre, il ne démarrera plus "
+                         + ("après l'effacement." if self.c["mode"] == "erase" else
+                            "après l'installation, car Noctis remplace ce chargeur (EFI/fedora)."))
+        if detect.is_uefi() and any("Fedora" in d["loaders"] for d in self.c["other_disks"]):
+            notes.append("Une Fedora démarre depuis un autre disque. Ses fichiers ne sont pas touchés, mais son entrée "
+                         "« Fedora » du menu du firmware est remplacée par celle de Noctis. Pour la lancer, choisis "
+                         "son disque dans ce menu.")
+        return notes
 
     def dual_boot(self):
-        if self.c["mode"] != "free":
+        if self.c["mode"] == "expert":
             return "skip"
+        notes = self.loader_notes()
+        if notes:
+            self.ui.message("Autres systèmes", "\n\n".join(notes), self.ui.alert, back=True)
+        if self.c["mode"] == "erase":
+            return None if notes else "skip"
         disk = self.c["disk"]
         blockers, warnings, largest = detect.dual_boot_report(disk)
-        if "mbr-uefi" in blockers or "bios-gpt" in blockers:
-            self.ui.message("Mode de démarrage incompatible",
-                            "Cette clé a démarré dans un mode différent de celui du système déjà installé. Redémarre "
-                            "et choisis l'entrée correspondante de la clé dans le menu du firmware (UEFI pour un "
-                            "Windows récent).\n\nRien n'a été modifié.", self.ui.alert)
-            raise Back
-        if "space" in blockers:
-            self.ui.message("Espace libre insuffisant",
-                            f"Le plus grand espace non partitionné fait {detect.human(largest)} ; il en faut au moins "
-                            "40 Gio.\n\nDans Windows : clic droit sur Démarrer > Gestion des disques > clic droit sur "
-                            "C: > Réduire le volume. Laisse l'espace obtenu « non alloué », éteins complètement "
-                            "Windows, puis relance cette clé.\n\nNoctis ne réduit jamais une partition Windows à ta "
-                            "place. Rien n'a été modifié.", self.ui.alert)
-            raise Back
+        for name, (title, text) in BLOCKERS.items():
+            if name in blockers:
+                self.ui.message(title, text.format(
+                    contents=contents(disk), largest=detect.human(largest), leftovers=partition_list(disk),
+                    efi=", ".join(p["name"] for p in disk["partitions"] if p["role"] == "esp")) + NOTHING_CHANGED,
+                    self.ui.alert)
+                raise Back
+        if "fedora-loader" in warnings:
+            warnings.remove("fedora-loader")
+            self.ui.message("Fedora déjà installée", WARNINGS["fedora-loader"], self.ui.alert, back=True)
         notes = "\n\n".join(WARNINGS[w] for w in warnings)
         self.ui.message("Installation à côté de l'existant",
                         f"Contenu actuel : {contents(disk)}.\nEspace utilisé par Noctis : {detect.human(largest)} non "
@@ -282,6 +363,7 @@ class Assistant:
                                            "compte. Rien n'est écrit avant « Commencer l'installation ».", back=True)
             return
         d = c["disk"]
+        lost = lost_loaders(c)
         phrase = ksgen.confirmation_phrase(c)
 
         def check(v):
@@ -294,6 +376,8 @@ class Assistant:
             ("Contenu actuel", contents(d)),
             ("Action", f"TOUT le contenu de {d['name']} sera effacé définitivement." if c["mode"] == "erase"
              else f"Seul l'espace libre de {d['name']} sera utilisé."),
+            *([("Attention", f"le chargeur de démarrage de {', '.join(lost)} sera "
+                + ("effacé aussi." if c["mode"] == "erase" else "remplacé."))] if lost else []),
             ("Chiffrement", "LUKS2" if c["encrypt"] else "aucun"),
             ("Compte", f"{c['user']['name']} sur {c['hostname']}"),
             ("Logiciels", ("cette clé, hors ligne" if c["source"] == "offline" else "Internet")
@@ -301,15 +385,20 @@ class Assistant:
         ])
 
 
+def layout(disk):
+    whole = disk["whole"]
+    return (disk["table"], whole and (whole["fstype"], whole["label"]),
+            [(p["path"], p["size"]) for p in disk["partitions"]])
+
+
 def recheck_disk(choices):
-    """The disk must still be the one that was confirmed (same model, serial, size and partitions)."""
+    """The disk must still be the one that was confirmed (same model, serial, size and content)."""
     if choices["mode"] == "expert":
         return
     wanted = choices["disk"]
     for d in detect.disks():
         if d["name"] == wanted["name"] and all(d[k] == wanted[k] for k in ("size", "serial", "model")):
-            if [(p["path"], p["size"]) for p in d["partitions"]] == \
-                    [(p["path"], p["size"]) for p in wanted["partitions"]]:
+            if layout(d) == layout(wanted):
                 return
     raise ksgen.ChoiceError("Le disque confirmé a changé ou a disparu. Rien n'a été modifié.")
 
@@ -322,10 +411,12 @@ def load_answers(path):
     with open(path, encoding="utf-8") as f:
         choices = json.load(f)
     if choices["mode"] != "expert":
-        matches = [d for d in detect.disks() if d["name"] == choices["disk"]]
+        found = detect.disks()
+        matches = [d for d in found if d["name"] == choices["disk"]]
         if not matches:
             raise ksgen.ChoiceError(f"disk {choices['disk']} is not available")
         choices["disk"] = matches[0]
+        choices["other_disks"] = [d for d in found if d is not matches[0]]
         if choices.pop("confirm", None) != ksgen.confirmation_phrase(choices):
             raise ksgen.ChoiceError("missing confirmation phrase")
         if choices["mode"] == "free" and detect.dual_boot_report(matches[0])[0]:

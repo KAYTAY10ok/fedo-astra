@@ -1,6 +1,8 @@
 """Generated files: atomic activation, verification, rollback, reset."""
+import errno
 import json
 import os
+import time
 from unittest import mock
 
 from support import PNG, REPOSITORY, Case
@@ -95,6 +97,33 @@ class Activation(Case):
         self.assertEqual(len(engine.points()), engine.KEEP)
         self.assertEqual(len([item for item in os.listdir(self.home / ".local/state/noctis/rollback")]), engine.KEEP)
 
+    def test_points_follow_their_order_when_the_clock_goes_back(self):
+        def zone(name):
+            os.environ["TZ"] = name
+            time.tzset()
+        self.addCleanup(time.tzset)
+        self.addCleanup(os.environ.pop, "TZ", None)
+        zone("UTC-14")
+        for index in range(engine.KEEP):
+            self.ask("profile", "apply", ("mono", "dev")[index % 2])
+        zone("UTC+12")
+        self.ask("profile", "apply", "mono")
+        point = self.ask("profile", "apply", "performance")["rollback"]
+        self.assertTrue((self.home / ".local/state/noctis/rollback" / point).is_dir())
+        self.assertEqual(self.ask("profile", "rollback")["id"], "mono")
+
+    def test_a_failed_copy_leaves_nothing_behind(self):
+        rollback = self.home / ".local/state/noctis/rollback"
+        (rollback / ".20200101-000000.partial").mkdir(parents=True)
+        before = self.tree()
+        with mock.patch("shutil.copytree", side_effect=OSError(errno.ENOSPC, "No space left on device")):
+            for _ in range(3):
+                self.ask("profile", "apply", "dev", code=1)
+        self.assertEqual([item.name for item in rollback.iterdir() if item.name.startswith(".")], [])
+        self.assertEqual(self.tree(), before)
+        self.ask("profile", "apply", "dev")
+        self.assertEqual([item.name for item in rollback.iterdir() if item.name.startswith(".")], [])
+
     def test_repeated_edits_share_one_point(self):
         for accent in ("#ff8800", "#ff8811", "#ff8822", "#ff8833"):
             self.ask("theme", "set-accent", accent)
@@ -106,6 +135,18 @@ class Activation(Case):
         for text in ("{", "[]", '{"theme": 3, "wallpaper": {"choices": []}, "graphics_profile": 7}'):
             state.path().write_text(text)
             self.assertEqual(self.ask("profile", "current")["id"], "cinematic")
+
+    def test_damaged_state_comes_back_from_the_newest_point(self):
+        self.ask("profile", "apply", "mono")
+        self.ask("theme", "set-accent", "#ff3030")
+        self.ask("profile", "apply", "dev")
+        damaged = state.path().read_text() + ","
+        state.path().write_text(damaged)
+        answer = self.ask("session", "prepare")
+        self.assertEqual((answer["profile"], answer["first"]), ("mono", False))
+        self.assertEqual(state.load()["theme"]["mono"]["accent"], "#ff3030")
+        aside = list(self.config.glob("state.json.damaged-*"))
+        self.assertEqual([file.read_text() for file in aside], [damaged])
 
     def test_default_comes_from_the_installer(self):
         state.path().unlink()
@@ -154,6 +195,18 @@ class Verification(Case):
         self.assertEqual(self.tree(), before)
         self.assertEqual(state.current_profile(), "mono")
 
+
+    def test_live_error_after_a_repeated_edit_brings_the_previous_state_back(self):
+        self.ask("profile", "new", "perso", "--from", "mono")
+        self.ask("profile", "apply", "perso")
+        self.ask("profile", "set", "perso", "hyprland.rounding", "3")
+        before, document = self.tree(), (self.config / "profiles/perso.json").read_text()
+        answers = iter([[], ["profile.lua: broken"]])
+        with mock.patch.object(hypr, "running", return_value=True), mock.patch.object(hypr, "reload", return_value=True), \
+                mock.patch.object(hypr, "config_errors", side_effect=lambda: next(answers, [])), mock.patch.object(hypr, "query", return_value=[]):
+            self.assertIn("broken", self.ask("profile", "set", "perso", "hyprland.rounding", "4", code=1)["error"])
+        self.assertEqual(self.tree(), before)
+        self.assertEqual((self.config / "profiles/perso.json").read_text(), document)
 
     def test_mistakes_of_the_user_file_do_not_block_a_profile(self):
         self.ask("profile", "apply", "mono")
@@ -207,9 +260,18 @@ class Reset(Case):
         answer = self.ask("config", "reset", "all")
         self.assertEqual((state.current_profile(), state.load()["theme"]), ("cinematic", {}))
         self.assertEqual((self.home / ".config/hypr/user.lua").read_text(), "mine")
-        copy = self.home / ".local/state/noctis/backups/reset-kitty/kitty/kitty.conf"
+        copies = list((self.home / ".local/state/noctis/backups").glob("reset-kitty-*/kitty/kitty.conf"))
         self.assertTrue(answer["copies"])
-        self.assertEqual(copy.read_text(), "mine")
+        self.assertEqual([copy.read_text() for copy in copies], ["mine"])
+
+    def test_resetting_twice_keeps_the_files_of_the_user(self):
+        first = self.ask("config", "reset", "kitty")["copies"]
+        self.assertEqual(self.ask("config", "reset", "kitty")["copies"], [], "nothing but defaults to keep")
+        (self.home / ".config/kitty/kitty.conf").write_text("second")
+        second = self.ask("config", "reset", "kitty")["copies"]
+        self.assertNotEqual(first, second)
+        folder = self.home / ".local/state/noctis/backups"
+        self.assertEqual(sorted(file.read_text() for file in folder.glob("reset-kitty-*/kitty/kitty.conf")), ["mine", "second"])
 
     def test_unknown_component(self):
         self.ask("config", "reset", "absent", code=2)
@@ -241,6 +303,18 @@ class Wallpaper(Case):
         self.ask("wallpaper", "set", self.add("texte.png", b"hello"), code=1)
         self.ask("wallpaper", "set", self.root / "absent.png", code=1)
         self.assertEqual([row["name"] for row in self.ask("wallpaper", "list")["wallpapers"]], ["noctis test"])
+
+    def test_names_with_control_characters_are_never_used(self):
+        self.ask("session", "prepare")
+        hostile = self.add("nuit\nlabel {\n text = cmd[update:1000] x\n}\n$x = .png")
+        self.assertEqual([row["name"] for row in self.ask("wallpaper", "list")["wallpapers"]], ["noctis test"])
+        self.ask("wallpaper", "set", hostile, code=1)
+        self.assertEqual(self.ask("wallpaper", "next")["current"], str(self.wallpaper))
+        document = state.load()
+        document["wallpaper"]["choices"]["cinematic"] = {"*": str(hostile)}
+        state.save(document)
+        self.ask("profile", "apply", "cinematic")
+        self.assertNotIn("cmd[", (self.generated / "theme/hyprlock.conf").read_text())
 
     def test_next_goes_round(self):
         second = self.add("a.png")

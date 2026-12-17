@@ -16,7 +16,7 @@ Singleton {
     function run(id: string): void {
         Ui.close();
         if (id === "lock") {
-            Quickshell.execDetached(["sh", "-c", "pidof hyprlock >/dev/null || exec hyprlock"]);
+            Quickshell.execDetached(["/usr/share/noctis/hypr/bin/noctis-lock"]);
         } else if (id === "logout") {
             // uwsm stops the whole graphical session cleanly when it manages it.
             Cli.exec(["uwsm", "check", "is-active"], result => {

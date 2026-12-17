@@ -70,6 +70,8 @@ Item {
     MouseArea {
         id: area
 
+        property int wheelRest: 0
+
         anchors.fill: parent
         anchors.margins: -4
         cursorShape: Qt.PointingHandCursor
@@ -80,6 +82,7 @@ Item {
         }
 
         onPressed: mouse => {
+            root.forceActiveFocus();
             root.draft = at(mouse.x);
             root.dragging = true;
             root.moved(root.draft);
@@ -96,7 +99,18 @@ Item {
             settle.restart();
         }
         onCanceled: root.dragging = false
-        onWheel: wheel => root.nudge(wheel.angleDelta.y > 0 ? 1 : -1)
+        // The wheel scrolls the page unless the slider was chosen first (click or Tab).
+        onWheel: wheel => {
+            if (!root.activeFocus || wheel.angleDelta.y === 0) {
+                wheel.accepted = false;
+                return;
+            }
+            wheelRest += wheel.angleDelta.y;
+            const notches = wheelRest > 0 ? Math.floor(wheelRest / 120) : Math.ceil(wheelRest / 120);
+            wheelRest -= notches * 120;
+            if (notches !== 0)
+                root.nudge(notches);
+        }
     }
 
     // Keeps the handle in place until the owner has taken the new value into account.

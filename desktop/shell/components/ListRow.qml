@@ -19,8 +19,30 @@ Rectangle {
     implicitHeight: detail !== "" ? 48 : 38
     radius: Theme.radius
     color: selected ? Theme.cardActive : "transparent"
-    Accessible.role: Accessible.ListItem
-    Accessible.name: title
+    border.width: root.activeFocus ? 1 : 0
+    border.color: Theme.fgDim
+    activeFocusOnTab: root.clickable
+    Accessible.role: root.clickable ? Accessible.Button : Accessible.ListItem
+    Accessible.name: root.title
+    Accessible.description: root.detail
+    Accessible.onPressAction: root.press()
+    Keys.onReturnPressed: root.press()
+    Keys.onEnterPressed: root.press()
+    Keys.onSpacePressed: root.press()
+    // Up and Down walk through the rows of a menu or a list as Tab does.
+    Keys.onDownPressed: root.step(true)
+    Keys.onUpPressed: root.step(false)
+
+    function press(): void {
+        if (root.clickable && root.enabled)
+            root.clicked();
+    }
+
+    function step(forward: bool): void {
+        const next = root.nextItemInFocusChain(forward);
+        if (next)
+            next.forceActiveFocus();
+    }
 
     MouseArea {
         id: area

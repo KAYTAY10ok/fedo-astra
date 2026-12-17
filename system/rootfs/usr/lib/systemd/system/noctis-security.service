@@ -12,7 +12,8 @@ Conflicts=shutdown.target
 # most 20 seconds for it, so a damaged file can never keep anybody out of the machine. The network
 # fails closed: when the kill switch must be on and its rules cannot be loaded, the loader blocks
 # everything except loopback, and when nft itself is unusable it tells NetworkManager to leave
-# every device alone until the owner turns the kill switch off or repairs the system.
+# every device alone until the owner turns the kill switch off or repairs the system. The same holds
+# for the outbound policy of lockdown, until the owner leaves that profile.
 [Service]
 Type=oneshot
 RemainAfterExit=yes

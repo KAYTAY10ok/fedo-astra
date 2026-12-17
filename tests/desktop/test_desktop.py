@@ -142,6 +142,47 @@ class Shortcuts(unittest.TestCase):
         self.assertEqual({key for key in normal if normal.count(key) > 1}, set())
 
 
+# Loads the tree with an "hl" that knows two screens and reads the lid state from arg[2].
+LID = r"""
+local anything
+anything = setmetatable({}, { __index = function() return anything end, __call = function() return anything end })
+local open = io.open
+io.open = function(path, ...)
+  if path:match("^/proc/acpi/button/lid/") then return open(path:match("/LID0/") and arg[2] or "/nonexistent", ...) end
+  return open(path, ...)
+end
+hl = setmetatable({
+  get_monitors = function() return { { name = "eDP-1" }, { name = "DP-1" } } end,
+  monitor = function(rule) if rule.output == "eDP-1" then print("eDP-1", tostring(rule.disabled)) end end,
+  bind = function() return anything end,
+}, { __index = function() return anything end })
+dofile(arg[1] .. "/init.lua")
+"""
+
+
+class Lid(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("lua"), "lua is not installed")
+    def test_a_reload_with_the_lid_closed_keeps_the_panel_off(self):
+        with tempfile.TemporaryDirectory(prefix="noctis-test-") as directory:
+            (Path(directory) / "harness.lua").write_text(LID, "utf-8")
+            for text, expected in (("state:      closed\n", "eDP-1\ttrue\n"), ("state:      open\n", "")):
+                (Path(directory) / "state").write_text(text, "utf-8")
+                result = subprocess.run(["lua", Path(directory) / "harness.lua", HYPR, Path(directory) / "state"], capture_output=True,
+                                        text=True, env=dict(os.environ, HOME="/nonexistent", XDG_CONFIG_HOME=""))
+                self.assertEqual((result.returncode, result.stdout), (0, expected), result.stderr)
+
+
+class Lock(unittest.TestCase):
+    def test_only_the_lock_screen_of_this_account_counts(self):
+        # pidof sees the processes of every account: the hyprlock of another session would keep this one open.
+        for file in [*HYPR.rglob("*"), *SKEL.rglob("*")]:
+            if file.is_file() and file.suffix != ".png" and file.name != ".face":
+                code = [line for line in file.read_text("utf-8").splitlines() if not line.lstrip().startswith(("#", "--"))]
+                self.assertFalse([line for line in code if "pidof" in line], str(file))
+        self.assertIn('pgrep -u "$UID" -x hyprlock', (HYPR / "bin/noctis-lock").read_text("utf-8"))
+        self.assertIn("lock_cmd = /usr/share/noctis/hypr/bin/noctis-lock\n", (SKEL / ".config/hypr/hypridle.conf").read_text("utf-8"))
+
+
 class Verification(unittest.TestCase):
     """Hyprland's own parser on the base tree and on each rendered profile."""
 

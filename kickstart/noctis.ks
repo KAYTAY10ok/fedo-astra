@@ -75,6 +75,17 @@ exit 0
 
 %include /tmp/noctis-include.ks
 
+%pre-install --interpreter=/usr/bin/bash --log=/tmp/noctis-pre-install.log
+# Free space mode: record the partitions that were just created, until the installation is complete.
+# After an interruption, the assistant can then name them instead of asking for more space.
+ROOT=/mnt/sysroot
+grep -q '"mode": "free"' /tmp/noctis-choices.json || exit 0
+for path in "$ROOT" "$ROOT/boot"; do
+  lsblk -snro PARTUUID "$(findmnt -nvo SOURCE --target "$path")" | grep -m1 .
+done | sort -u > "$ROOT/boot/.noctis-incomplete"
+sync -f "$ROOT/boot"
+%end
+
 %post --nochroot --interpreter=/usr/bin/bash --erroronfail --log=/mnt/sysroot/root/noctis-payload.log
 set -euo pipefail
 ROOT=/mnt/sysroot
@@ -93,7 +104,7 @@ install -D -m 0644 payload.manifest "$ROOT/usr/share/noctis/payload.manifest"
 %post --nochroot --interpreter=/usr/bin/bash
 # The disk passphrase must not survive in a log or a copy of the configuration.
 ROOT=/mnt/sysroot
-rm -f /tmp/noctis-include.ks
+rm -f /tmp/noctis-include.ks "$ROOT/boot/.noctis-incomplete"
 for f in "$ROOT"/root/*-ks.cfg "$ROOT"/var/log/anaconda/*; do
   [ -f "$f" ] && sed -i -E 's/(--passphrase=)("[^"]*"|'"'"'[^'"'"']*'"'"'|[^ ]+)/\1REDACTED/g' "$f"
 done

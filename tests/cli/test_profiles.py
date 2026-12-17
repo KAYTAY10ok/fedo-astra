@@ -202,6 +202,14 @@ class Exchange(Case):
         self.assertEqual(stored(), {})
         self.ask("profile", "import", self.root / "absent", code=1)
 
+    def test_a_refused_forced_import_keeps_the_profile_it_would_replace(self):
+        self.write_profile("a", hyprland={"rounding": 3})
+        self.write_profile("b", extends="a")
+        before = (self.config / "profiles/a.json").read_bytes()
+        self.assertIn("circulaire", self.ask("profile", "import", self.write(valid(id="a", extends="b")), "--force", code=1)["error"])
+        self.assertEqual((self.config / "profiles/a.json").read_bytes(), before)
+        self.assertEqual(profiles.resolve("b")["hyprland"]["rounding"], 3)
+
     def test_missing_wallpaper_is_only_a_warning(self):
         answer = self.ask("profile", "import", self.write(valid(wallpaper={"path": "/home/autre/photo.png", "fps_limit": 24})))
         self.assertIn("Fond", answer["warnings"][0])

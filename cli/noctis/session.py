@@ -10,7 +10,7 @@ import shlex
 import time
 from pathlib import Path
 
-from . import engine, hypr, paths, profiles, schema, state, util
+from . import engine, hypr, paths, profiles, schema, state, theme, util
 from .errors import NoctisError
 
 TILE = re.compile(r"noctis-tile-[a-z0-9-]{1,40}")
@@ -66,7 +66,9 @@ def prepare():
             document["graphics_profile"] = state.DEFAULT_PROFILE
             result = engine.activate(document, "ouverture de session", keep_point=False)
     if warnings:
-        util.notify("Profil graphique", warnings[0], "critical")
+        util.announce("Profil graphique", warnings[0])
+    if theme.in_plasma():
+        theme.tell_plasma()
     return {"profile": result["profile"]["id"], "first": first, "changed": result["changed"], "warnings": warnings + result["warnings"]}
 
 
@@ -303,7 +305,7 @@ def start():
         marker.touch(exist_ok=False)
     except FileExistsError:
         return {"started": False, "opened": [], "missing": [], "programs": [], "warnings": []}
-    warnings, programs = [], []
+    warnings, programs = util.pending_notices(), []
     try:
         tiles = sync_tiles()
     except NoctisError as error:

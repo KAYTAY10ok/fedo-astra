@@ -14,6 +14,7 @@ SKELETON = {
     "gtk": ("gtk-3.0", "gtk-4.0"), "qt": ("qt6ct",),
 }
 STATE = {"theme": ("theme", "look"), "wallpaper": ("wallpaper",), "shell": ("session",)}
+COPIES = 10  # copies kept for each component
 COMPONENTS = ("theme", "wallpaper", "shell", *SKELETON, "all")
 
 
@@ -66,17 +67,38 @@ def _from_skeleton(component):
     return done
 
 
+def _contents(base, names):
+    """{relative path: content} of every file of a component below base."""
+    found = {}
+    for name in names:
+        for file in [base / name] if (base / name).is_file() else (base / name).rglob("*"):
+            if file.is_symlink() or file.is_file():
+                found[str(file.relative_to(base))] = os.readlink(file) if file.is_symlink() else file.read_bytes()
+    return found
+
+
 def _keep_copy(component):
-    """Files outside ~/.config/noctis and ~/.config/hypr are not in the archive: copy them aside."""
-    stamp = backup._folder() / f"reset-{component}"
-    for name in SKELETON[component]:
-        current = paths.config_home() / name
-        if name.startswith("hypr/") or not current.exists():
-            continue
-        shutil.rmtree(stamp / name, ignore_errors=True)
-        (stamp / name).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copytree(current, stamp / name, symlinks=True) if current.is_dir() else shutil.copy2(current, stamp / name)
-    return stamp if stamp.is_dir() else None
+    """Files outside ~/.config/noctis and ~/.config/hypr are not in the archive: copy them aside.
+
+    Returns the directory that holds them, or None when the reset replaces nothing.
+    """
+    names = [name for name in SKELETON[component] if not name.startswith("hypr/")]
+    current = _contents(paths.config_home(), names)
+    default = _contents(Path(paths.system("/etc/skel/.config")), names)
+    if all(current.get(name, content) == content for name, content in default.items()):
+        return None
+    copies = sorted(backup._folder().glob(f"reset-{component}-*"), key=lambda item: util.stamp_key(item.name))
+    if copies and _contents(copies[-1], names) == current:
+        return copies[-1]
+    target = backup._folder() / f"reset-{component}-{util.next_stamp(item.name for item in copies)}"
+    for name in names:
+        source = paths.config_home() / name
+        if source.exists():
+            (target / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copytree(source, target / name, symlinks=True) if source.is_dir() else shutil.copy2(source, target / name)
+    for old in copies[:1 - COPIES]:
+        shutil.rmtree(old, ignore_errors=True)
+    return target
 
 
 def reset(component):
@@ -84,9 +106,9 @@ def reset(component):
         raise UsageError(f"Élément inconnu : {component}. Possibles : {', '.join(COMPONENTS)}")
     chosen = [name for name in COMPONENTS if name != "all"] if component == "all" else [component]
     with util.lock():
-        previous = None
+        previous, skipped = None, []
         if any((paths.config_home() / name).is_dir() for name in backup.PARTS):
-            previous = backup.archive(f"Avant réinitialisation de {component}", automatic=True)
+            previous = backup.archive(f"Avant réinitialisation de {component}", automatic=True, warnings=skipped)
         files, copies = [], []
         document = state.load()
         for name in chosen:
@@ -106,4 +128,4 @@ def reset(component):
             shutil.rmtree(paths.generated() / name, ignore_errors=True)
         result = engine.activate(state.load(), f"config reset {component}", keep_point=False)
     return {"component": component, "files": files, "generated": result["changed"], "previous": previous, "copies": copies,
-            "warnings": result["warnings"], "_profile": result["profile"]}
+            "warnings": skipped + result["warnings"], "_profile": result["profile"]}

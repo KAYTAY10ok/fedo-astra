@@ -1,6 +1,7 @@
 """Wallpapers: choice per profile and per monitor, and the programs that draw them.
 
-awww (or swww, its name until October 2025) draws pictures and GIF, mpvpaper draws videos.
+awww (or swww, its name until October 2025) draws pictures, mpvpaper draws videos and GIF. Without
+mpvpaper the painter shows GIF too, at their own rate.
 What is on screen is recorded in $XDG_RUNTIME_DIR/noctis/wallpaper.json, shared with the daemon
 (wallpaperd) that pauses animations.
 """
@@ -29,7 +30,8 @@ def library():
         if not directory.is_dir():
             continue
         for file in sorted(directory.iterdir(), key=lambda item: item.name.lower()):
-            if file.name.startswith(".") or file.suffix.lower() not in media.IMAGES | media.VIDEOS | {".gif"} or not file.is_file():
+            if file.name.startswith(".") or file.suffix.lower() not in media.IMAGES | media.VIDEOS | {".gif"} or not file.is_file() \
+                    or not media.writable(file):
                 continue
             kind, real = media.kind(file), file.resolve()
             if kind and real not in seen:
@@ -39,7 +41,7 @@ def library():
 
 
 def _usable(path):
-    return bool(path) and media.kind(paths.asset(path)) is not None
+    return bool(path) and media.writable(path) and media.kind(paths.asset(path)) is not None
 
 
 def choices(profile, document):
@@ -148,6 +150,16 @@ def _stop(entry):
         util.terminate(entry["pid"])
 
 
+def stop_strays():
+    """Stop the players that Noctis started and that no record mentions (a daemon that was killed)."""
+    known = {entry.get("pid") for entry in shown()["outputs"].values()}
+    ours = f"input-ipc-server={paths.runtime()}/mpv-".encode()
+    for pid, _name in util.processes("mpvpaper"):
+        with contextlib.suppress(OSError):
+            if pid not in known and ours in Path(f"/proc/{pid}/cmdline").read_bytes():
+                util.terminate(pid)
+
+
 def mpv(monitor, *command):
     """Send one command to the mpv instance of a monitor."""
     with contextlib.suppress(OSError), socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
@@ -159,48 +171,61 @@ def mpv(monitor, *command):
 
 
 def show(profile, document, fade=True):
-    """Make every connected monitor show its wallpaper. Returns {monitor: path}."""
+    """Make every connected monitor show its wallpaper. Returns {monitor: path}.
+
+    A failure on one monitor does not stop the others; it is raised at the end.
+    """
     if not hypr.running():
         return {}
-    chosen, screens, result = choices(profile, document), monitors(), {}
+    chosen, screens, result, failures = choices(profile, document), monitors(), {}, []
     fps = int((profile.get("wallpaper") or {}).get("fps_limit", 30))
     with util.lock("wallpaper", 30):
         record = shown()
-        outputs, ready = record["outputs"], False
-        for name in [name for name in outputs if name not in {screen["name"] for screen in screens}]:
-            _stop(outputs.pop(name))
-        for screen in screens:
-            name = screen["name"]
-            path = chosen.get(name) or chosen.get("*")
-            if path is None:
-                continue
-            path, kind = str(paths.asset(path)), media.kind(paths.asset(path))
-            if kind != "image" and still_only(profile):
-                path, kind = str(media.still(path)), "image"
-            previous = outputs.get(name) or {}
-            same = previous.get("path") == path and previous.get("fps") == (fps if kind == "video" else None)
-            if same and (kind != "video" or _alive(previous)):
-                result[name] = path
-                continue
-            if not ready:
-                _painter_ready()
-                ready = True
-            # The frame of a video is painted first: no black flash while mpv starts, and
-            # something to show when it stops.
-            _paint(name, media.still(path) if kind == "video" else path, fade)
-            entry = {"path": path, "type": kind, "paused": [], "fps": None}
-            if kind == "video":
-                if not util.have("mpvpaper"):
-                    raise NoctisError("mpvpaper n'est pas installé : impossible d'animer le fond d'écran.")
-                _socket(name).unlink(missing_ok=True)
-                player = util.spawn(["mpvpaper", "--mpv-options", mpv_options(name, fps), name, path])
-                entry.update(pid=player.pid, fps=fps)
-            _stop(previous)
-            outputs[name] = entry
-            result[name] = path
-        _save_shown(record)
+        outputs = record["outputs"]
+        try:
+            for name in [name for name in outputs if name not in {screen["name"] for screen in screens}]:
+                _stop(outputs.pop(name))
+            for name in (screen["name"] for screen in screens):
+                path = chosen.get(name) or chosen.get("*")
+                if path is None:
+                    continue
+                try:
+                    result[name] = _show_on(name, str(paths.asset(path)), outputs, fps, fade, still_only(profile))
+                except (NoctisError, OSError) as error:
+                    failures.append(str(error))
+        finally:
+            # Whatever happened: a player that is not recorded could never be paused or stopped.
+            _save_shown(record)
     poke("refresh")
+    if failures:
+        raise NoctisError("\n".join(dict.fromkeys(failures)))
     return result
+
+
+def _show_on(name, path, outputs, fps, fade, still):
+    """Show one wallpaper on one monitor and record it in outputs. Returns the path that is shown."""
+    kind = media.kind(path)
+    if kind != "image" and still:
+        path, kind = str(media.still(path)), "image"
+    played = kind == "video" or kind == "gif" and util.have("mpvpaper")
+    previous = outputs.get(name) or {}
+    same = previous.get("path") == path and previous.get("fps") == (fps if played else None)
+    if same and (not played or _alive(previous)):
+        return path
+    _painter_ready()
+    # The first frame is painted before: no black flash while mpv starts, and something to
+    # show when it stops.
+    _paint(name, media.still(path) if played else path, fade)
+    entry = {"path": path, "type": kind, "paused": [], "fps": None}
+    if played:
+        if not util.have("mpvpaper"):
+            raise NoctisError("mpvpaper n'est pas installé : impossible d'animer le fond d'écran.")
+        _socket(name).unlink(missing_ok=True)
+        player = util.spawn(["mpvpaper", "--mpv-options", mpv_options(name, fps), name, path])
+        entry.update(pid=player.pid, fps=fps)
+    outputs[name] = entry
+    _stop(previous)
+    return path
 
 
 def set_paused(monitor, entry, reasons):
@@ -208,7 +233,7 @@ def set_paused(monitor, entry, reasons):
     was, entry["paused"] = bool(entry.get("paused")), list(reasons)
     if entry["type"] == "image" or was == bool(reasons):
         return False
-    if entry["type"] == "video":
+    if entry.get("pid"):
         return mpv(monitor, "set_property", "pause", bool(reasons))
     # The painter has no pause: a still frame replaces the GIF, and the GIF comes back on resume.
     with contextlib.suppress(NoctisError):
@@ -248,6 +273,8 @@ def choose(document, profile_id, path, monitor=None):
         raise NoctisError(f"Fichier introuvable : {file}")
     if media.kind(file) is None:
         raise NoctisError(f"Format non pris en charge : {file.name}")
+    if not media.writable(file):
+        raise NoctisError(f"Nom de fichier refusé, il contient un caractère de contrôle : {ascii(file.name)}")
     if monitor and not MONITOR.fullmatch(monitor):
         raise UsageError("Nom d'écran non valide.")
     per_profile = document["wallpaper"]["choices"].setdefault(profile_id, {})

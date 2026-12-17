@@ -277,7 +277,7 @@ def security_list(_):
 
 def security_current(_):
     from . import security
-    live = security.state()
+    live = security.state(refresh=True)
     return live, _security_text(live)
 
 
@@ -669,8 +669,9 @@ def backup_list(arguments):
 def backup_config(arguments):
     from . import backup
     _own_account()
-    identifier = backup.archive(" ".join(arguments.description) or "Sauvegarde manuelle")
-    return {"id": identifier}, f"Configuration sauvegardée : {identifier}"
+    answer = {"warnings": []}
+    answer["id"] = backup.archive(" ".join(arguments.description) or "Sauvegarde manuelle", warnings=answer["warnings"])
+    return answer, _with_warnings(f"Configuration sauvegardée : {answer['id']}", answer)
 
 
 def backup_restore_config(arguments):

@@ -27,7 +27,7 @@ table inet noctis_killswitch {
 NFT
 }
 
-# nft does not work at all: keep NetworkManager away from every device until the next start, or
+# Rules that must exist cannot be loaded: keep NetworkManager away from every device until the next start, or
 # until the helper removes this file.
 release_devices() {
     mkdir -p /run/NetworkManager/conf.d
@@ -37,8 +37,26 @@ release_devices() {
     return 0
 }
 
+# Same reading as the helper: a file without a known profile counts as lockdown.
+lockdown=no
+if [[ -e $conf ]]; then
+    profile=$(sed -n 's/^[[:space:]]*PROFILE[[:space:]]*=//p' "$conf" | tail -n 1 | tr -d "\"'[:space:]")
+    [[ $profile == daily || $profile == secure-network ]] || lockdown=yes
+fi
+
+egress=missing
 if [[ -s $rules/egress.nft ]]; then
-    nft -f "$rules/egress.nft" || { echo "outbound policy could not be loaded" >&2; status=1; }
+    if nft -f "$rules/egress.nft"; then
+        egress=loaded
+    else
+        echo "outbound policy could not be loaded" >&2
+        status=1
+    fi
+fi
+if [[ $lockdown == yes && $egress == missing ]]; then
+    # The helper runs next and opens the devices again once its built-in policy is loaded.
+    release_devices
+    status=1
 fi
 
 if [[ -e $rules/killswitch.nft ]] || grep -qx 'KILLSWITCH=on' "$conf" 2>/dev/null; then

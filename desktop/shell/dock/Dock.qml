@@ -146,7 +146,10 @@ PanelWindow {
                     dock: root
                     icon: "apps"
                     tip: "Applications"
-                    onActivated: Ui.toggle("launcher", root.screen, -1)
+                    onActivated: {
+                        Ui.launcherMode = "apps";
+                        Ui.toggle("launcher", root.screen, -1);
+                    }
                 }
 
                 DockButton {

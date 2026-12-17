@@ -119,6 +119,11 @@ def security():
            "vpn": {"active": bool(stub["vpn"]), "name": stub["vpn"], "killswitch": stub["killswitch"]},
            "network_cut": stub["cut"], "usbguard": "on" if stub["security"] != "daily" else "off",
            "updated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+    # NOCTIS_STUB_DEGRADED="noctis_egress,noctis_killswitch": packet filter tables reported missing.
+    missing = [t for t in os.environ.get("NOCTIS_STUB_DEGRADED", "").split(",") if t]
+    if missing:
+        doc["degraded"] = missing
+        doc["vpn"]["killswitch"] = stub["killswitch"] and "noctis_killswitch" not in missing
     write(RUN, doc)
     write(STUB, stub)
     return doc
@@ -197,15 +202,19 @@ elif cmd == "net":
             {"name": "probe", "label": "Aucune route vers l'extérieur", "ok": True, "detail": ""}])
     out(security())
 elif cmd == "vpn":
-    known = [{"name": "Domicile", "type": "wireguard", "active": stub["vpn"] == "Domicile"},
-             {"name": "Travail", "type": "openvpn", "active": stub["vpn"] == "Travail"}]
+    known = [{"name": "Domicile", "uuid": "u-domicile", "type": "wireguard", "active": stub["vpn"] == "Domicile"},
+             {"name": "Travail", "uuid": "u-travail", "type": "openvpn", "active": stub["vpn"] == "Travail"}]
+    target = next((v for v in known if rest and rest[0] in (v["name"], v["uuid"])), None)
     if sub == "list":
         out(vpns=known, killswitch=stub["killswitch"])
     elif sub == "up":
-        if rest[0] not in [v["name"] for v in known]:
+        if target is None:
             fail(f"VPN inconnu : {rest[0]}")
-        stub["vpn"] = rest[0]; out(security())
+        stub["vpn"] = target["name"]; out(security())
     elif sub == "down":
+        # Without a name every tunnel goes down, as with the real CLI.
+        if rest and (target is None or not target["active"]):
+            fail(f"Ce VPN n'est pas connecté : {rest[0]}")
         stub["vpn"] = None; out(security())
     elif sub == "killswitch":
         stub["killswitch"] = rest[0] == "on"; out(security())
@@ -261,8 +270,12 @@ elif cmd == "module":
     write(STUB, stub); out(id=rest[0])
 elif cmd == "backup":
     if sub == "list":
-        out(snapshots=stub["snapshots"], configs=[{"id": "20261215-210400", "date": "2026-12-15T21:04:00", "reason": "profile apply mono"},
-                                                  {"id": "20261214-180112", "date": "2026-12-14T18:01:12", "reason": "theme set-scheme dark"}])
+        # As the real CLI: rollback points and archives side by side, snapshots only for an administrator.
+        configs = [{"id": "20261215-210400", "date": "2026-12-15T21:04:00", "reason": "profile apply mono", "kind": "point"},
+                   {"id": "noctis-config-20261214-180112", "date": "2026-12-14T18:01:12", "reason": "Sauvegarde manuelle", "kind": "archive"}]
+        if "--admin" in rest:
+            out(snapshots=stub["snapshots"], configs=configs)
+        out(snapshots=None, configs=configs, snapshots_error="La liste des instantanés demande une autorisation : noctis backup list --admin")
     elif sub == "snapshot":
         stub["snapshots"].insert(0, {"id": stub["snapshots"][0]["id"] + 1, "date": time.strftime("%Y-%m-%dT%H:%M:%S"), "description": rest[0], "type": "single"})
         write(STUB, stub)

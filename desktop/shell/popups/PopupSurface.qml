@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import qs.services
+import qs.components
 
 // Popover hanging from the bar. The surface covers the screen to catch outside clicks, but its
 // input region leaves the bar free so that another indicator can be opened directly.
@@ -89,15 +90,59 @@ PanelWindow {
             acceptedButtons: Qt.AllButtons
         }
 
-        FocusScope {
-            id: body
+        // Popups taller than the screen scroll; those that bound their own height (and scroll
+        // inside) never reach this.
+        Scroller {
+            id: scroll
+
+            readonly property bool overflow: root.cardHeight > root.maxCardHeight
 
             x: root.padding
             y: root.padding
-            width: parent.width - root.padding * 2
+            // The scroll bar runs in the right padding.
+            width: parent.width - root.padding * 2 + Math.min(root.padding, 8)
             height: parent.height - root.padding * 2
-            focus: true
-            Keys.onEscapePressed: Ui.close()
+            interactive: overflow
+            contentHeight: overflow ? root.cardHeight - root.padding * 2 : height
+
+            FocusScope {
+                id: body
+
+                readonly property Item focused: Window.activeFocusItem
+
+                width: root.cardWidth - root.padding * 2
+                height: scroll.contentHeight
+                focus: true
+                Keys.onEscapePressed: Ui.close()
+                // Down and Up move through the content as Tab does, entering it when nothing is chosen yet.
+                Keys.onDownPressed: body.enter(true)
+                Keys.onUpPressed: body.enter(false)
+
+                function holds(item: Item): bool {
+                    for (let p = item.parent; p; p = p.parent) {
+                        if (p === body)
+                            return true;
+                    }
+                    return false;
+                }
+
+                function enter(forward: bool): void {
+                    const next = (focused || body).nextItemInFocusChain(forward);
+                    if (next)
+                        next.forceActiveFocus();
+                }
+
+                // Keeps the item reached with the keyboard in view.
+                onFocusedChanged: {
+                    if (!scroll.overflow || !focused || focused === body || !body.holds(focused))
+                        return;
+                    const top = focused.mapToItem(body, 0, 0).y;
+                    if (top < scroll.contentY)
+                        scroll.contentY = Math.max(0, top - 8);
+                    else if (top + focused.height > scroll.contentY + scroll.height)
+                        scroll.contentY = Math.min(scroll.contentHeight - scroll.height, top + focused.height - scroll.height + 8);
+                }
+            }
         }
     }
 }

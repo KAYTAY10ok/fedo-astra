@@ -1,7 +1,8 @@
 """Daemon that pauses animated wallpapers when nobody can see them.
 
 Started once by the Hyprland session. It sleeps in poll() and wakes up only for a compositor
-event, a power event from the kernel, a command from the CLI, or the slideshow timer.
+event, a power event from the kernel, a command from the CLI, or the slideshow timer. Hyprland
+announces no event when a screen turns off or on: while that matters, it also looks now and then.
 """
 import contextlib
 import fcntl
@@ -13,13 +14,16 @@ import sys
 import time
 
 from . import hypr, paths, power, profiles, state, util, wallpaper
-from .errors import NoctisError
+from .errors import BusyError, NoctisError
 
 EVENTS = frozenset((b"openwindow", b"closewindow", b"movewindowv2", b"workspacev2", b"focusedmonv2", b"fullscreen",
                     b"changefloatingmode", b"activespecialv2", b"moveworkspacev2", b"activewindowv2", b"configreloaded",
-                    b"dpms", b"monitoraddedv2", b"monitorremovedv2"))
+                    b"monitoraddedv2", b"monitorremovedv2"))
 SCREENS = frozenset((b"monitoraddedv2", b"monitorremovedv2"))
 SETTLE = 0.2
+LOOK_PLAYING = 20.0  # seconds before a screen that turned off is noticed
+LOOK_DARK = 5.0  # and before one that turned on again is
+RETRY = 5.0
 COVERED = 0.92
 
 
@@ -75,9 +79,17 @@ def reasons_for(screen, clients, options):
     return reasons
 
 
+def look_after(outputs):
+    """Seconds until the state of the screens must be read again, None when nothing depends on it."""
+    reasons = [entry.get("paused") or [] for entry in outputs.values() if entry.get("type") in ("gif", "video")]
+    if any("dpms" in item for item in reasons):
+        return LOOK_DARK
+    return LOOK_PLAYING if not all(reasons) else None
+
+
 class Daemon:
     def __init__(self):
-        self.next_slide = None
+        self.next_slide = self.next_look = None
         self.options = {}
         self.read_options()
 
@@ -99,12 +111,18 @@ class Daemon:
             self.next_slide = time.monotonic() + self.slide_every
 
     def show(self):
-        with contextlib.suppress(NoctisError):
+        """Returns False when it must be tried again."""
+        try:
             wallpaper.show(self.profile, self.document)
+        except BusyError:
+            return False
+        except (NoctisError, OSError):
+            pass
+        return True
 
     def slide(self):
         from . import engine
-        with contextlib.suppress(NoctisError), util.lock():
+        with contextlib.suppress(NoctisError, OSError), util.lock():
             document = state.load()
             profile = profiles.resolve(state.current_profile(document))
             wallpaper.choose(document, profile["id"], wallpaper.following(profile, document))
@@ -112,6 +130,16 @@ class Daemon:
             wallpaper.show(profile, document)
         self.next_slide = time.monotonic() + self.slide_every if self.slide_every else None
         self.read_options()
+
+    def watch(self):
+        """evaluate(), and when to do it again. Returns False when it must be tried again."""
+        try:
+            self.evaluate()
+        except (NoctisError, OSError):
+            return False
+        wait = look_after(wallpaper.shown()["outputs"])
+        self.next_look = None if wait is None else time.monotonic() + wait
+        return True
 
     def evaluate(self):
         record = wallpaper.shown()
@@ -138,7 +166,7 @@ class Daemon:
 
     def stop(self):
         """The compositor is gone: nothing can draw any more."""
-        with contextlib.suppress(NoctisError), util.lock("wallpaper"):
+        with contextlib.suppress(NoctisError, OSError), util.lock("wallpaper"):
             for entry in wallpaper.shown()["outputs"].values():
                 wallpaper._stop(entry)
             wallpaper._save_shown({"outputs": {}, "paused": False})
@@ -171,14 +199,14 @@ def main():
     for connection in filter(None, (events, control, supply)):
         poller.register(connection, select.POLLIN)
     # A previous session may have left its record behind.
-    with util.lock("wallpaper"):
+    with util.lock("wallpaper", 120):
         wallpaper._save_shown({"outputs": {}, "paused": False})
-    daemon.show()
-    buffer, due, screens_changed = b"", time.monotonic(), False
+        wallpaper.stop_strays()
+    buffer, due, screens_changed = b"", time.monotonic(), not daemon.show()
     supply_state = power.on_battery()
     try:
         while True:
-            deadlines = [moment for moment in (due, daemon.next_slide) if moment is not None]
+            deadlines = [moment for moment in (due, daemon.next_slide, daemon.next_look) if moment is not None]
             timeout = None if not deadlines else max(0, min(deadlines) - time.monotonic()) * 1000
             ready = {descriptor for descriptor, _ in poller.poll(timeout)}
             if events.fileno() in ready:
@@ -202,12 +230,12 @@ def main():
                         if power.is_power_event(supply.recv(65536)) and power.on_battery() != supply_state:
                             supply_state, due = power.on_battery(), time.monotonic()
             now = time.monotonic()
-            if due is not None and now >= due:
-                due = None
+            if any(moment is not None and now >= moment for moment in (due, daemon.next_look)):
+                due = daemon.next_look = None
                 if screens_changed:
-                    screens_changed = False
-                    daemon.show()
-                daemon.evaluate()
+                    screens_changed = not daemon.show()
+                if not daemon.watch() or screens_changed:
+                    due = time.monotonic() + RETRY
             if daemon.next_slide is not None and now >= daemon.next_slide:
                 daemon.slide()
     except SystemExit:

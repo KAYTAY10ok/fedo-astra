@@ -12,6 +12,10 @@ class NoctisError(Exception):
             self.code = code
 
 
+class BusyError(NoctisError):
+    """Another command holds a lock: worth another try later."""
+
+
 class UsageError(NoctisError):
     code = 2
 

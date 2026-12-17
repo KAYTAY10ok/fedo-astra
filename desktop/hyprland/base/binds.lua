@@ -41,7 +41,7 @@ bind(MOD .. " + SHIFT + W", "Fond d'écran suivant", dsp.exec_cmd(run("Fond d’
 bind(MOD .. " + S", "Centre de sécurité", dsp.exec_cmd(noctis.shell("security", "toggle")))
 bind(MOD .. " + Tab", "Vue d'ensemble des fenêtres", function() noctis.overview() end)
 bind(MOD .. " + P", "Menu d'alimentation", dsp.exec_cmd(noctis.shell("power", "toggle", tool("power-menu"))))
-bind(MOD .. " + L", "Verrouiller la session", dsp.exec_cmd("pidof -q hyprlock || hyprlock"))
+bind(MOD .. " + L", "Verrouiller la session", dsp.exec_cmd(tool("lock")))
 bind(MOD .. " + V", "Historique du presse-papiers",
   dsp.exec_cmd(noctis.shell("clipboard", "toggle",
     "{ cliphist list | rofi -dmenu -i -p Presse-papiers -display-columns 2 | cliphist decode | wl-copy; }")))
@@ -198,11 +198,21 @@ local function internal_panel()
   end
   return internal, external
 end
-bind("switch:on:Lid Switch", "Capot fermé", function()
+local function panel_off()
   local panel, external = internal_panel()
   if panel and external > 0 then hl.monitor({ output = panel, disabled = true }) end
-end, { locked = true })
+end
+bind("switch:on:Lid Switch", "Capot fermé", panel_off, { locked = true })
 bind("switch:off:Lid Switch", "Capot ouvert", function()
   local panel = internal_panel()
   if panel then hl.monitor({ output = panel, mode = "preferred", position = "auto", scale = "auto", disabled = false }) end
 end, { locked = true })
+
+-- A reload forgets the rule above and the lid does not move again: init.lua calls this once
+-- everything is loaded. The same goes for a screen plugged in while the lid is closed.
+function noctis.follow_lid()
+  for _, name in ipairs({ "LID", "LID0", "LID1", "LID2", "LIDD" }) do
+    if (noctis.read("/proc/acpi/button/lid/" .. name .. "/state") or ""):match("closed") then return panel_off() end
+  end
+end
+hl.on("monitor.added", noctis.follow_lid)

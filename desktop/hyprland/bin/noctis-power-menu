@@ -10,7 +10,7 @@ choice=$(
 ) || exit 0
 
 case $choice in
-  0) pidof -q hyprlock || exec hyprlock ;;
+  0) exec "$(dirname "$0")/noctis-lock" ;;
   1) exec systemctl suspend ;;
   2) exec hyprctl dispatch 'hl.dsp.exit()' ;;
   3) exec systemctl reboot ;;

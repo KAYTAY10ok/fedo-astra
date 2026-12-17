@@ -10,6 +10,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import syslog
 
@@ -33,9 +34,17 @@ KERNEL_VERSION = re.compile(r"[0-9][A-Za-z0-9._+~-]{1,120}")
 
 @contextlib.contextmanager
 def exclusive(wait=20.0):
-    """Boot files, RPM packages and snapshots change together or not at all."""
+    """Boot files, RPM packages and snapshots change together or not at all. Closing the terminal or
+    Ctrl+C would stop the helper but not DNF, and nothing would record what was installed."""
     with Lock("packages", wait=wait):
-        yield
+        refuse_pending_restore()
+        # Handlers instead of SIG_IGN, which the programs started from here would inherit.
+        previous = {number: signal.signal(number, lambda *_: None) for number in (signal.SIGHUP, signal.SIGINT)}
+        try:
+            yield
+        finally:
+            for number, handler in previous.items():
+                signal.signal(number, handler)
 
 
 # ------------------------------------------------------------------------------------ GRUB
@@ -310,7 +319,6 @@ def verb_snapshot_create(args):
         raise UsageError("Utilisation : snapshot-create DESCRIPTION.")
     description = core.valid_text(args[0], "description", 100)
     with exclusive():
-        refuse_pending_restore()
         return {"snapshots": [{"config": name, "number": create_snapshot(name, description)} for name in snapper_configs()]}
 
 
@@ -323,6 +331,11 @@ def verb_snapshot_list(args):
 # the change is atomic, complete, and takes effect at the next start.
 
 TOP_LEVEL = "/run/noctis/btrfs-top"
+BOOT_ENTRY = "/usr/libexec/noctis/noctis-boot-entry"
+PERFORMANCE_ENTRY = "/boot/grub2/noctis-performance.cfg"
+# Either of these makes the next start install an offline update.
+OFFLINE_LINKS = ("system-update", "etc/system-update")
+OFFLINE_DATA = "usr/lib/sysimage/libdnf5/offline"
 ENTRIES = "/boot/loader/entries"
 DISABLED_ENTRIES = "/boot/loader/noctis-disabled"
 RENAME_EXCHANGE = 2
@@ -409,6 +422,20 @@ def align_boot_entries(available):
     return moved
 
 
+def prepare_restored(system):
+    """Adapt the writable copy of a snapshot before it becomes the system. Returns warnings."""
+    import noctis_security
+
+    warnings = []
+    scheduled = [system / name for name in OFFLINE_LINKS if (system / name).is_symlink()]
+    if scheduled:
+        for link in scheduled:
+            link.unlink()
+        shutil.rmtree(system / OFFLINE_DATA, ignore_errors=True)
+        warnings.append("Une mise à jour était programmée dans cet instantané : elle est annulée.")
+    return warnings + noctis_security.carry_over(system)
+
+
 def nested_subvolumes(top, name):
     """Subvolumes directly inside another one, relative to it (.snapshots, /var/lib/machines...)."""
     found = []
@@ -424,7 +451,6 @@ def verb_snapshot_restore(args):
         raise UsageError("Utilisation : snapshot-restore NUMÉRO (instantané du système, config « root »).")
     number = core.valid_int(args[0], 1, 999999, "numéro d'instantané")
     with exclusive():
-        refuse_pending_restore()
         snapper_configs()
         if number not in {item["number"] for item in list_snapshots("root")}:
             raise HelperError(f"L'instantané n° {number} du système n'existe pas.")
@@ -448,7 +474,12 @@ def verb_snapshot_restore(args):
                 if not ok(["btrfs", "subvolume", "delete", str(old)], timeout=120):
                     warnings.append(f"Ancien sous-volume conservé : {old.name}.")
             run(["btrfs", "subvolume", "snapshot", str(top / name / ".snapshots" / str(number) / "snapshot"), str(top / fresh)], timeout=120)
-            exchange(top / name, top / fresh)
+            try:
+                warnings += prepare_restored(top / fresh)
+                exchange(top / name, top / fresh)
+            except (HelperError, OSError) as error:
+                ok(["btrfs", "subvolume", "delete", str(top / fresh)], timeout=120)
+                raise HelperError(f"Restauration abandonnée, rien n'a changé : {error}") from None
             os.replace(top / fresh, top / kept)
             for nested in nested_subvolumes(top, kept):
                 target = top / name / nested
@@ -459,6 +490,9 @@ def verb_snapshot_restore(args):
                 except OSError as error:
                     warnings.append(f"Le sous-volume « {nested} » est resté dans {kept} ({error.strerror}).")
         disabled = align_boot_entries(available)
+        if core.path(PERFORMANCE_ENTRY).exists() and not ok([BOOT_ENTRY, "update"], timeout=60):
+            core.path(PERFORMANCE_ENTRY).unlink(missing_ok=True)
+            warnings.append("L'entrée « Ultra Performance » a été retirée du menu de démarrage.")
         log(f"system subvolume replaced by snapshot {number}, previous state kept as {kept} and snapshot {safety}", syslog.LOG_NOTICE)
         if disabled:
             warnings.append("Noyaux retirés du menu de démarrage car absents de l'instantané : " + ", ".join(disabled) + ".")
@@ -488,8 +522,8 @@ def installed_packages():
 
 def dnf(*arguments, check=True, env=None):
     """Run dnf5 and forward what it says to stderr. There is no time limit, because interrupting an
-    RPM transaction would damage the system, and its own session and the pipe keep it alive when the
-    window that started it is closed."""
+    RPM transaction would damage the system; its own session and the signals handled in exclusive()
+    keep both programs alive when the window that started them is closed."""
     program = tool("dnf5")
     if program is None:
         raise HelperError("DNF est absent.")

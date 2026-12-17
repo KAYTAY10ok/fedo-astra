@@ -1,6 +1,6 @@
 #!/usr/bin/bash
 # Final configuration of an installed system. Runs in the target (chroot) from %post, and can be
-# run again later as root: every step is idempotent.
+# run again later as root: what the user may have changed since the installation is kept.
 #
 # "must" steps stop the installation when they fail. The others are recorded in
 # /var/lib/noctis/install-report.json, which `noctis doctor` reads.
@@ -8,8 +8,14 @@ set -uo pipefail
 export PATH=/usr/sbin:/usr/bin LANG=C.UTF-8
 CHOICES=/etc/noctis/install-choices.json
 REPORT=/var/lib/noctis/install-report.json
+DONE=/var/lib/noctis/install-done
 install -d -m 0755 /etc/noctis /var/lib/noctis
 results=()
+if [[ ! -f "$DONE" && -f "$REPORT" ]]; then
+  # Installed before this list existed: the report holds the steps that succeeded ("Services" then included both).
+  jq -r '.steps[] | select(.status == "ok") | .step | if . == "Services" then ., "Services inactifs" else . end' \
+    "$REPORT" > "$DONE"
+fi
 
 choice() { jq -r --arg k "$1" '.[$k] // empty | if type == "array" then join(" ") else tostring end' "$CHOICES"; }
 
@@ -23,6 +29,19 @@ step() {
     [[ "$level" == must ]] && { write_report "${results[@]}" "$name=failed"; exit 1; }
   fi
   results+=("$name=$status")
+  [[ "$status" == failed ]] || is_done "$name" || echo "$name" >> "$DONE"
+}
+
+is_done() { grep -qxF -- "$1" "$DONE" 2>/dev/null; }
+
+once() {
+  # For initial preferences: a step that has already succeeded is never applied again.
+  if is_done "$2"; then
+    echo "== $2 (kept)"
+    results+=("$2=ok")
+  else
+    step "$@"
+  fi
 }
 
 write_report() {
@@ -62,7 +81,15 @@ services() {
   systemctl set-default graphical.target
   enable_units sddm.service NetworkManager.service firewalld.service bluetooth.service tuned.service tuned-ppd.service \
     fstrim.timer systemd-oomd.service auditd.service noctis-security.service noctis-security-late.service \
-    noctis-killswitch.path snapper-cleanup.timer snapper-timeline.timer dnf5-automatic.timer || return 1
+    noctis-killswitch.path snapper-cleanup.timer snapper-timeline.timer
+}
+
+automatic_updates() {
+  # Only at installation: the owner may turn them off later, a new run must not undo that.
+  enable_units dnf5-automatic.timer
+}
+
+idle_services() {
   # Analysis and server tools are installed, never started by themselves.
   local unit
   for unit in sshd.service clamav-freshclam.service postgresql.service mariadb.service avahi-daemon.service \
@@ -90,23 +117,33 @@ login_lockout() {
 
 identity() {
   [[ -f /etc/noctis/branding.conf ]] || install -m 0644 /usr/share/noctis/branding/branding.conf /etc/noctis/branding.conf
-  jq '{graphics_profile, security_profile, boot_mode}' "$CHOICES" > /etc/noctis/defaults.json
-  printf 'PROFILE=%s\n' "$(choice security_profile)" > /etc/noctis/security.conf
+  [[ -s /etc/noctis/defaults.json ]] \
+    || jq '{graphics_profile, security_profile, boot_mode}' "$CHOICES" > /etc/noctis/defaults.json || return 1
+  # The security helper keeps the current profile and the kill switch in this file.
+  [[ -s /etc/noctis/security.conf ]] || printf 'PROFILE=%s\n' "$(choice security_profile)" > /etc/noctis/security.conf
   chmod 0644 /etc/noctis/*.json /etc/noctis/security.conf
 }
 
 user_files() {
   # The account was created before this payload existed, so /etc/skel is applied here.
-  local name home uid gid
+  local name home uid gid wanted accounts=0
+  wanted=$(choice user)
   while IFS=: read -r name _ uid gid _ home _; do
     ((uid >= 1000 && uid < 60000)) && [[ -d "$home" ]] || continue
+    accounts=1
+    # Already initialised: permissions, labels and container storage now belong to the user.
+    [[ "$(stat -c %u "$home/.config/hypr/hyprland.lua" 2>/dev/null)" == "$uid" ]] && continue
     cp -rn --no-preserve=ownership /etc/skel/. "$home/"
-    chown -R "$uid:$gid" "$home"
+    find "$home" -xdev -uid 0 -exec chown -h "$uid:$gid" {} +
     chmod 0700 "$home"
     command -v restorecon > /dev/null && restorecon -RF "$home"
     for group in libvirt wireshark; do getent group "$group" > /dev/null && usermod -aG "$group" "$name"; done
   done < /etc/passwd
-  return 0
+  # Anaconda only logs a warning when it cannot create the account, and root is locked.
+  if [[ -n "$wanted" ]] && ((accounts == 0)); then
+    echo "the account $wanted was not created"
+    return 1
+  fi
 }
 
 selinux_labels() {
@@ -128,7 +165,28 @@ plymouth_theme() {
   plymouth-set-default-theme "$theme"
 }
 
-bootloader() { /usr/lib/noctis/install/boot.sh "$(choice boot_mode)" "$(choice dual_boot)"; }
+esp_files() {
+  # The shim and GRUB scriptlets ignore copy errors: a full EFI partition would leave truncated loaders.
+  [[ -d /sys/firmware/efi ]] || return 0
+  local package source file status=0
+  for package in shim grub2; do
+    source=$(printf '%s\n' /usr/lib/efi/"$package"/*/EFI | sort -V | tail -n 1)
+    [[ -d "$source" ]] || continue
+    while IFS= read -r file; do
+      cmp "$source/$file" "/boot/efi/EFI/$file" || status=1
+    done < <(cd "$source" && find . -type f -iname '*.efi')
+  done
+  ((status == 0)) || { echo "damaged loaders in the EFI partition:"; df -h /boot/efi; }
+  return $status
+}
+
+bootloader() {
+  if is_done "Chargeur d'amorçage"; then
+    /usr/lib/noctis/install/boot.sh keep
+  else
+    /usr/lib/noctis/install/boot.sh "$(choice boot_mode)" "$(choice dual_boot)"
+  fi
+}
 
 initramfs() {
   local kernel
@@ -159,15 +217,18 @@ step must "Clés de confiance" trusted_keys
 step must "Identité et profils" identity
 step must "Fichiers du compte" user_files
 step must "Services" services
+once must "Services inactifs" idle_services
+once warn "Mises à jour automatiques" automatic_updates
 step warn "Session par défaut" default_session
 step warn "Verrouillage après erreurs" login_lockout
-step warn "Pare-feu" firewall
-step warn "Thème de démarrage" plymouth_theme
+once warn "Pare-feu" firewall
+once warn "Thème de démarrage" plymouth_theme
+step must "Partition EFI" esp_files
 step must "Chargeur d'amorçage" bootloader
 step must "Initramfs" initramfs
 step must "Étiquettes SELinux" selinux_labels
 step warn "Audit des signatures" signature_audit
-step warn "Instantanés" snapshots
+once warn "Instantanés" snapshots
 write_report "${results[@]}"
 restorecon -F "$REPORT"
 exit 0

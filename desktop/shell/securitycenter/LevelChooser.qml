@@ -26,19 +26,29 @@ Column {
             radius: Theme.radius
             color: current ? Theme.cardActive : Theme.card
             border.width: 1
-            border.color: current ? Theme.lineStrong : Theme.line
+            border.color: level.activeFocus ? Theme.fgDim : level.current ? Theme.lineStrong : Theme.line
+            activeFocusOnTab: true
             Accessible.role: Accessible.RadioButton
             Accessible.name: modelData.name
             Accessible.checked: current
+            Accessible.onPressAction: level.choose()
+            Keys.onReturnPressed: level.choose()
+            Keys.onSpacePressed: level.choose()
+
+            function choose(): void {
+                if (area.enabled)
+                    Security.setLevel(level.modelData.id);
+            }
 
             MouseArea {
                 id: area
 
                 anchors.fill: parent
-                enabled: !level.current && !Cli.isBusy("security")
+                // A degraded level can be applied again to reload its rules.
+                enabled: (!level.current || Security.degraded.length > 0) && !Cli.isBusy("security")
                 hoverEnabled: true
                 cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                onClicked: Security.setLevel(level.modelData.id)
+                onClicked: level.choose()
             }
 
             HoverFill {
@@ -81,8 +91,9 @@ Column {
                 anchors.rightMargin: 14
                 anchors.verticalCenter: parent.verticalCenter
                 visible: level.current
-                name: "check"
+                name: Security.degraded.length > 0 ? "warning" : "check"
                 size: 17
+                color: Security.degraded.length > 0 ? Theme.danger : Theme.fg
             }
         }
     }

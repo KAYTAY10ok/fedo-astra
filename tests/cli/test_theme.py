@@ -64,6 +64,18 @@ class Templates(Case):
             with self.assertRaises(KeyError):
                 theme.render(text, values)
 
+    def test_hyprlang_refuses_line_breaks(self):
+        for text in ("a\nlabel {", "a\rb", "a\x7f"):
+            with self.assertRaises(ValueError):
+                theme.render("{{x|hyprlang}}", {"x": text})
+
+    def test_plasma_keeps_its_own_gtk_colours(self):
+        profile = profiles.resolve("minimal-light")
+        tokens, _ = theme.tokens_for(profile, None, state.load())
+        self.assertIn("window_bg_color", theme.render_all(tokens, profile)["theme/gtk.css"])
+        with mock.patch.dict("os.environ", XDG_CURRENT_DESKTOP="KDE"):
+            self.assertEqual(theme.render_all(tokens, profile)["theme/gtk.css"], theme.PLASMA_GTK)
+
     def test_values_are_not_expanded_twice(self):
         self.assertEqual(theme.render("{{brand}}", {"brand": "{{accent}}", "accent": "x"}), "{{accent}}")
 

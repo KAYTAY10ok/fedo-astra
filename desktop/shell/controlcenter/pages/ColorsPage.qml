@@ -87,11 +87,20 @@ Page {
                         height: 38
                         radius: 19
                         color: modelData
-                        border.width: 1
-                        border.color: Theme.lineStrong
+                        border.width: swatch.activeFocus ? 2 : 1
+                        border.color: swatch.activeFocus ? Theme.fg : Theme.lineStrong
+                        activeFocusOnTab: true
                         Accessible.role: Accessible.RadioButton
                         Accessible.name: "Accent " + modelData
                         Accessible.checked: current
+                        Accessible.onPressAction: swatch.choose()
+                        Keys.onReturnPressed: swatch.choose()
+                        Keys.onSpacePressed: swatch.choose()
+
+                        function choose(): void {
+                            if (!root.busy)
+                                root.theme(["set-accent", swatch.modelData]);
+                        }
 
                         Rectangle {
                             anchors.centerIn: parent
@@ -108,7 +117,7 @@ Page {
                             anchors.fill: parent
                             enabled: !root.busy
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: root.theme(["set-accent", swatch.modelData])
+                            onClicked: swatch.choose()
                         }
                     }
                 }

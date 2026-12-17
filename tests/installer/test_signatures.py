@@ -73,6 +73,9 @@ def key_dir(names, fingerprints=None):
     return path
 
 
+import atexit
+atexit.register(lambda: [shutil.rmtree(p, ignore_errors=True) for p in __import__("glob").glob(os.path.join(tempfile.gettempdir(), "noctis-keys-*"))])
+
 results = [
     case("trusted key accepts Fedora packages", True, KEYS),
     case("missing Fedora key refuses the transaction", False, key_dir(["copr-sdegler-hyprland.asc"])),

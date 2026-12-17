@@ -10,6 +10,12 @@ PopupSurface {
     cardWidth: 264
     padding: 8
 
+    // The launcher may have been left in clipboard mode.
+    function openApps(): void {
+        Ui.launcherMode = "apps";
+        Ui.open("launcher", root.screen, -1);
+    }
+
     Column {
         width: parent.width
         spacing: 2
@@ -46,7 +52,7 @@ PopupSurface {
 
         Repeater {
             model: [
-                { icon: "apps", title: "Applications", run: () => Ui.open("launcher", root.screen, -1) },
+                { icon: "apps", title: "Applications", run: () => root.openApps() },
                 { icon: "overview", title: "Vue d'ensemble", run: () => Ui.open("overview", root.screen, -1) },
                 { icon: "image", title: "Fonds d'écran", run: () => Ui.open("wallpapers", root.screen, -1) },
                 { icon: "widgets", title: "Disposer les widgets", run: () => Ui.editDesktopWidgets() },

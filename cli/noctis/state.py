@@ -7,6 +7,10 @@
  "look": {"icons"?, "font_ui"?, "font_mono"?},                     for every profile
  "session": {"tiles": true}, "welcome_done"?: true}
 """
+import json
+import os
+import shutil
+
 from . import paths, util
 
 DEFAULT_PROFILE = "cinematic"
@@ -16,10 +20,37 @@ def path():
     return paths.config() / "state.json"
 
 
+def _recover():
+    """The file is there but cannot be read: set it aside and return to the newest recorded state."""
+    document, origin = {}, "les réglages par défaut"
+    for directory in sorted(paths.rollback().glob("[!.]*"), key=lambda item: util.stamp_key(item.name), reverse=True):
+        recorded = util.read_json(directory / "state.json")
+        if isinstance(recorded, dict):
+            document, origin = recorded, "ceux du dernier point de restauration"
+            break
+    aside = path().with_name(f"state.json.damaged-{util.next_stamp(item.name for item in path().parent.glob('state.json.damaged-*'))}")
+    try:
+        try:
+            shutil.copyfile(path(), aside)
+        except OSError:
+            os.rename(path(), aside)
+        save(document)
+    except OSError as error:
+        util.progress(f"state.json est illisible et n'a pas pu être remplacé : {error}")
+    else:
+        util.announce("Réglages Noctis", f"state.json était illisible : {origin} le remplacent. L'ancien fichier est conservé : {paths.display(aside)}")
+    return document
+
+
 def load():
-    document = util.read_json(path(), {})
-    if not isinstance(document, dict):
+    try:
+        document = json.loads(path().read_text("utf-8"))
+    except FileNotFoundError:
         document = {}
+    except (OSError, ValueError):
+        document = None
+    if not isinstance(document, dict):
+        document = _recover()
     for key in ("theme", "wallpaper", "session"):
         if not isinstance(document.get(key), dict):
             document[key] = {}

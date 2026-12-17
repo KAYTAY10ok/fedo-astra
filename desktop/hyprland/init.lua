@@ -64,6 +64,7 @@ noctis.colors = noctis.load(noctis.generated .. "/colors.lua")
 noctis.load(root .. "/base/profile.lua", true)
 
 noctis.load(config_home .. "/hypr/user.lua")
+if noctis.follow_lid then noctis.follow_lid() end
 
 if #noctis.problems > 0 then
   local report = "Noctis : configuration partiellement chargée\n" .. table.concat(noctis.problems, "\n")

@@ -31,6 +31,9 @@ Singleton {
     property string passwordFor: ""
     property string connecting: ""
     property string lastError: ""
+    // Saved network being activated by NetworkManager itself, watched for a failure.
+    property var activating: null
+    property bool activationStarted: false
 
     function isSecure(network: var): bool {
         return network.security !== WifiSecurityType.Open && network.security !== WifiSecurityType.Owe;
@@ -54,6 +57,9 @@ Singleton {
         lastError = "";
         if (network.known || !isSecure(network)) {
             if (network.known) {
+                connecting = network.name;
+                activating = network;
+                activationStarted = false;
                 network.connect();
             } else {
                 join(network.name, "");
@@ -62,6 +68,28 @@ Singleton {
         }
         passwordFor = network.name;
         return false;
+    }
+
+    function settleActivation(network: var): void {
+        if (!network || activating !== network)
+            return;
+        activating = null;
+        if (connecting === network.name)
+            connecting = "";
+        if (network.connected)
+            return;
+        const reason = network.nmReason;
+        if (reason === NMConnectionStateReason.NoSecrets || reason === NMConnectionStateReason.LoginFailed) {
+            // The saved password no longer works (changed on the router): ask for the new one.
+            lastError = "Le mot de passe enregistré est refusé : saisissez le nouveau.";
+            passwordFor = network.name;
+        } else if (reason !== NMConnectionStateReason.UserDisconnected) {
+            const words = {};
+            words[NMConnectionStateReason.ConnectTimeout] = "le réseau ne répond pas à temps.";
+            words[NMConnectionStateReason.IpConfigInvalid] = "aucune adresse n'a été obtenue (DHCP).";
+            words[NMConnectionStateReason.ServiceStartTimeout] = "le service n'a pas démarré à temps.";
+            Toasts.error("Wi-Fi « " + network.name + " »", "Connexion impossible" + (words[reason] ? " : " + words[reason] : "."));
+        }
     }
 
     function join(ssid: string, password: string): void {
@@ -74,6 +102,9 @@ Singleton {
                 passwordFor = "";
             } else {
                 lastError = /secrets|password|802-11-wireless-security/i.test(result.error) ? "Mot de passe refusé" : result.error.replace(/^Error: /, "") || "Connexion impossible";
+                // Open networks have no form to show the reason in.
+                if (passwordFor !== ssid)
+                    Toasts.error("Wi-Fi « " + ssid + " »", lastError);
             }
         }, { key: "wifi", input: password ? password + "\n" : "" });
     }
@@ -116,6 +147,29 @@ Singleton {
                     root.networkingEnabled = result.text.trim() !== "disabled";
             });
         }
+    }
+
+    Connections {
+        target: root.activating
+
+        function onStateChangingChanged(): void {
+            const network = root.activating;
+            if (network.stateChanging) {
+                root.activationStarted = true;
+                return;
+            }
+            if (!root.activationStarted)
+                return;
+            // The reason may arrive just after the state: read it once both have settled.
+            Qt.callLater(root.settleActivation, network);
+        }
+    }
+
+    // NetworkManager may refuse at once, without any state change.
+    Timer {
+        running: root.activating !== null
+        interval: 45000
+        onTriggered: root.settleActivation(root.activating)
     }
 
     Process {

@@ -11,6 +11,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import stat
 import subprocess
 import sys
@@ -236,9 +237,10 @@ class Rules(Sandbox):
         yield "kill switch", firewall.render_killswitch(["wg0", "tun0", "mon-vpn.1"], [("192.0.2.7", "udp", 51820), ("2001:db8::7", "udp", 51820), ("192.0.2.8", "tcp", 443)])
         yield "kill switch, closed", firewall.render_killswitch([], [])
         yield "kill switch, IPv6 only", firewall.render_killswitch(["wg0"], [("2001:db8::7", "udp", 51820)])
+        addresses = [firewall.Endpoint("192.0.2.7", "udp", 51820), firewall.Endpoint("2001:db8::1", "tcp", 443)]
         for mode in ("restricted", "allowlist"):
             for vpn in (False, True):
-                yield f"{mode}, vpn={vpn}", firewall.render_egress(mode, rules, servers, vpn)
+                yield f"{mode}, vpn={vpn}", firewall.render_egress(mode, rules, servers if mode == "restricted" else addresses, vpn)
                 yield f"{mode}, empty, vpn={vpn}", firewall.render_egress(mode, allow_vpn=vpn)
         yield "everything in one transaction", firewall.render_egress("restricted") + firewall.render_killswitch(["wg0"], []) + firewall.render_panic()
 
@@ -260,6 +262,14 @@ class Rules(Sandbox):
         closed = firewall.render_killswitch(["wg0"], [])
         self.assertNotIn("dport 53", closed)
         self.assertNotIn("established", closed)
+
+    def test_lockdown_opens_the_vpn_servers_not_their_ports(self):
+        text = firewall.render_egress("allowlist", vpn_endpoints=[firewall.Endpoint("192.0.2.7", "tcp", 25), firewall.Endpoint("2001:db8::7", "udp", 53)])
+        self.assertIn("    ip daddr 192.0.2.7 tcp dport 25 accept", text)
+        self.assertIn("    ip6 daddr 2001:db8::7 udp dport 53 accept", text)
+        self.assertIsNone(re.search(r"^\s*(tcp|udp) dport", text, re.M))
+        with self.assertRaises(ValueError):
+            firewall.render_egress("allowlist", vpn_endpoints=[firewall.Endpoint("vpn.example", "udp", 1)])
 
     def test_interface_names_cannot_inject_rules(self):
         for name in ('x" accept', "lo", "a" * 16, "", "-x", "wg0;", "wg 0", "é"):
@@ -367,7 +377,7 @@ class Profiles(Sandbox):
         class Fake:
             warnings, notes = [], []
 
-            def __init__(self, profile):
+            def __init__(self, profile, _approved=None):
                 self.profile = profile
                 self.definition = {"purge_clipboard": False}
 
@@ -433,11 +443,181 @@ class Profiles(Sandbox):
         self.replace(firewall, "resolve", lambda host: {"new.example": ["192.0.2.1"]}.get(host, []))
         connections = [{"interface": "wg0", "endpoints": [firewall.Endpoint(host, "udp", 1) for host in ("new.example", "known.example", "lost.example", "192.0.2.4")]}]
         self.replace(firewall, "resolve", lambda host: {"new.example": ["192.0.2.1"], "192.0.2.4": ["192.0.2.4"]}.get(host, []))
-        facts = security.collect_killswitch(connections, {"known.example": ["2001:db8::2"]}, extra_interface="tun3")
+        approved = [(host, "udp", 1) for host in ("192.0.2.4", "known.example", "lost.example", "new.example")]
+        facts = security.collect_killswitch(connections, approved, {"known.example": ["2001:db8::2"]}, extra_interface="tun3")
         self.assertEqual(facts, {
             "interfaces": ["tun3", "wg0"], "unresolved": ["lost.example"], "hosts": {"new.example": ["192.0.2.1"], "known.example": ["2001:db8::2"]},
             "endpoints": [["192.0.2.1", "udp", 1], ["192.0.2.4", "udp", 1], ["2001:db8::2", "udp", 1]],
+            "approved": [list(item) for item in approved], "unapproved": [],
         })
+
+    def nft(self):
+        """nft as a set of loaded tables; "broken" makes every call fail."""
+        tables, loaded = set(), []
+
+        def load(text):
+            if self.broken:
+                raise HelperError("nft")
+            loaded.append(text)
+            tables.update(re.findall(r"^table inet (\w+) \{", text, re.M))
+
+        def delete(name):
+            if self.broken:
+                raise HelperError("nft")
+            tables.discard(name)
+
+        self.broken = False
+        self.replace(firewall, "load_ruleset", load)
+        self.replace(firewall, "delete_table", delete)
+        self.replace(firewall, "check_ruleset", lambda _text: None)
+        self.replace(firewall, "loaded_tables", lambda: set() if self.broken else set(tables))
+        self.replace(firewall, "counters", lambda _name: {})
+        self.replace(security, "selinux_mode", lambda: "enforcing")
+        for step in ("zone", "units", "dns", "network", "radios", "usb", "automount", "isolated_network", "updates"):
+            self.replace(security.Transition, step, lambda _self: None)
+        return loaded
+
+    def vpn(self, name, remote):
+        self.file(f"/etc/NetworkManager/system-connections/{name}.nmconnection",
+                  f"[connection]\nid={name}\nuuid={name}\ntype=vpn\npermissions=user:mallory:;\n[vpn]\nservice-type={firewall.OPENVPN_SERVICE}\nremote={remote}\n", 0o600)
+
+    def test_a_program_cannot_open_the_killswitch_by_adding_a_vpn(self):
+        loaded = self.nft()
+        self.vpn("office", "198.51.100.7:1194:udp")
+        self.assertEqual(security.verb_killswitch(["on"])["servers"], 1)
+        self.vpn("added", "203.0.113.66:443:tcp")
+        self.vpn("office", "198.51.100.7:1194:udp, 203.0.113.67:25:tcp")
+        for event in (security.verb_network_event, security.verb_boot_late):
+            answer = event([])
+            self.assertIn("198.51.100.7 . udp . 1194", loaded[-1])
+            self.assertNotIn("203.0.113", "".join(loaded))
+            self.assertEqual(answer["state"]["killswitch_unapproved"], 2)
+        self.vpn("office", "192.0.2.1:1:udp")
+        security.verb_network_event([])
+        self.vpn("office", "198.51.100.7:1194:udp")
+        security.verb_network_event([])
+        self.assertIn("198.51.100.7", loaded[-1], "an approved server that comes back is still approved")
+        answer = security.verb_killswitch(["on"])
+        self.assertIn("203.0.113.66 . tcp . 443", loaded[-1], "the administrator accepts it")
+        self.assertNotIn("killswitch_unapproved", answer["state"])
+
+    def test_a_program_cannot_open_the_outbound_policy_by_adding_a_vpn(self):
+        loaded = self.nft()
+        self.file(security.OPTIONS, "LOCKDOWN_ALLOW_VPN=yes\n")
+        self.replace(firewall, "resolve", lambda host: {"vpn.example": ["198.51.100.9"]}.get(host, [host]))
+        self.vpn("office", "198.51.100.7:4443:tcp vpn.example:4444:udp")
+        for profile in ("secure-network", "lockdown"):
+            security.verb_apply_stricter([profile])
+            before = loaded[-1]
+            self.assertIn("4443", before)
+            self.vpn("added", "203.0.113.66:25:tcp")
+            answer = security.verb_apply_stricter([profile])
+            self.assertEqual(loaded[-1], before)
+            self.assertIn("203.0.113.66 25/tcp", "".join(answer["notes"]))
+            (self.root / "etc/NetworkManager/system-connections/added.nmconnection").unlink()
+        self.assertIn("ip daddr 198.51.100.9 udp dport 4444 accept", before)
+        self.assertIn("vpn.example", (self.root / security.PINNED_NAMES.lstrip("/")).read_text(), "lockdown has no DNS: the name is pinned")
+        self.vpn("added", "203.0.113.66:25:tcp")
+        security.verb_apply_any(["secure-network"])
+        self.assertIn("tcp dport 25 accept", loaded[-1], "an administrator changed the profile")
+        security.verb_apply_any(["daily"])
+        self.assertFalse((self.root / security.EGRESS_STATE.lstrip("/")).exists() or (self.root / security.PINNED_NAMES.lstrip("/")).exists())
+
+    def test_the_owner_can_leave_without_nft(self):
+        self.nft()
+        self.vpn("office", "198.51.100.7:1194:udp")
+        security.verb_apply_stricter(["lockdown"])
+        security.verb_killswitch(["on"])
+        self.broken = True
+        closed = self.file(security.NM_CLOSED)
+        answer = security.verb_killswitch(["off"])
+        self.assertTrue(answer["warnings"])
+        self.assertFalse(security.killswitch_wanted() or (self.root / security.KILLSWITCH_RULES.lstrip("/")).exists())
+        self.assertTrue(closed.exists(), "lockdown still wants its rules")
+        self.assertTrue(security.verb_apply_any(["daily"])["warnings"])
+        self.assertFalse(closed.exists() or (self.root / security.EGRESS_RULES.lstrip("/")).exists())
+
+    def test_a_table_that_nft_still_shows_is_a_failure(self):
+        self.replace(firewall, "delete_table", mock.Mock(side_effect=HelperError("nft")))
+        self.replace(firewall, "loaded_tables", lambda: {firewall.KILLSWITCH})
+        security.write_conf(killswitch=True)
+        with self.assertRaises(HelperError):
+            security.verb_killswitch(["off"])
+        self.assertTrue(security.killswitch_wanted())
+
+    def test_a_rewritten_configuration_does_not_forget_the_killswitch(self):
+        self.file(security.CONF, "PROFILE=daily\n")
+        self.assertFalse(security.killswitch_wanted())
+        self.file(security.KILLSWITCH_RULES, "x")
+        self.assertTrue(security.killswitch_wanted(), "the early loader loads this file")
+        security.write_conf(killswitch=False)
+        self.assertFalse(security.killswitch_wanted())
+
+    def test_updates_turned_off_by_the_owner_stay_off(self):
+        calls = []
+        self.replace(security, "ok", lambda argv, **_options: calls.append(argv) or False)
+        transition = security.Transition("daily")
+        transition.updates()
+        self.assertEqual(([argv[1] for argv in calls], len(transition.notes)), (["is-enabled"], 1))
+
+    def test_a_restored_snapshot_never_relaxes(self):
+        def state(root, profile, killswitch, server):
+            (root / "etc/noctis/egress.d").mkdir(parents=True, exist_ok=True)
+            (root / "var/lib/noctis/nft").mkdir(parents=True, exist_ok=True)
+            (root / "etc/noctis/security.conf").write_text(security.conf_text(profile, killswitch))
+            (root / f"etc/noctis/egress.d/{server}.conf").write_text("tcp 1\n")
+            (root / "var/lib/noctis/security-applied.json").write_text(json.dumps({"profile": profile}))
+            (root / "var/lib/noctis/security-baseline.json").write_text(json.dumps({"units": {server: {"active": True}}}))
+            if profile != "daily":
+                (root / "var/lib/noctis/nft/egress.nft").write_text(server)
+            if killswitch:
+                (root / "var/lib/noctis/nft/killswitch.nft").write_text(server)
+
+        for number, (now, old, expected, carried) in enumerate((
+            (("lockdown", True), ("daily", False), ("lockdown", True), True), (("secure-network", False), ("secure-network", False), ("secure-network", False), True),
+            (("daily", False), ("lockdown", True), ("lockdown", True), False), (("daily", False), ("daily", False), ("daily", False), False),
+            (("secure-network", True), ("lockdown", False), ("lockdown", True), False),
+        )):
+            with self.subTest(now=now, old=old), tempfile.TemporaryDirectory() as place, mock.patch.object(core, "ROOT", f"{self.root}/{number}"):
+                live, restored = Path(core.ROOT), Path(place)
+                state(live, *now, "new")
+                state(restored, *old, "old")
+                notes = security.carry_over(restored)
+                self.assertEqual((security.current_profile(restored), security.killswitch_wanted(restored)), expected)
+                self.assertEqual(len(notes), sum(before != after for before, after in ((now[0], old[0]), (now[1], old[1]))))
+                self.assertEqual((restored / "var/lib/noctis/security-applied.json").exists(), not carried, "the whole profile is applied at the next start")
+                self.assertEqual({item.stem for item in (restored / "etc/noctis/egress.d").iterdir()}, {"new" if carried else "old"})
+                units = json.loads((restored / "var/lib/noctis/security-baseline.json").read_text())["units"]
+                self.assertEqual(set(units), {"new", "old"} if carried else {"old"})
+                for name, wanted in (("egress", expected[0] != "daily"), ("killswitch", expected[1])):
+                    self.assertEqual((restored / f"var/lib/noctis/nft/{name}.nft").exists(), wanted)
+                self.assertEqual(security.current_profile(), now[0], "the running system is not modified")
+
+    @unittest.skipUnless(os.geteuid() == 0 and shutil.which("unshare"), "needs root and unshare")
+    def test_the_early_loader_closes_the_network_of_lockdown(self):
+        """The real script, with an nft that fails, in a private mount namespace."""
+        for text, rules, code, closed in (
+            ("PROFILE=lockdown\n", "x", 1, True), ("PROFILE=lockdown\n", "", 1, True), ("garbage\n", "x", 1, True), ("PROFILE=lockdown\n", "x", 0, False),
+            ("PROFILE=lockdown\n", "", 0, True), ("PROFILE='secure-network'\n", "x", 1, False), ("PROFILE=daily\nKILLSWITCH=on\n", "", 1, True),
+            ("PROFILE=daily\nKILLSWITCH=off\n", "", 1, False), (None, "", 1, False),
+        ):
+            with self.subTest(text=text, rules=rules, nft=code), tempfile.TemporaryDirectory() as place:
+                for name in ("conf", "state/nft", "run"):
+                    Path(place, name).mkdir(parents=True)
+                if text is not None:
+                    Path(place, "conf/security.conf").write_text(text)
+                if rules:
+                    Path(place, "state/nft/egress.nft").write_text(rules)
+                nft = Path(place, "nft")
+                nft.write_text(f"#!/usr/bin/bash\nexit {code}\n")
+                nft.chmod(0o755)
+                script = (
+                    'set -e; mkdir -p /etc/noctis /var/lib/noctis /run/NetworkManager\n'
+                    'mount --bind "$1/conf" /etc/noctis; mount --bind "$1/state" /var/lib/noctis; mount --bind "$1/run" /run/NetworkManager\n'
+                    'mount --bind "$1/nft" "$(readlink -f /usr/sbin/nft)"; bash "$2" || true\n'
+                )
+                subprocess.run(["unshare", "--mount", "bash", "-c", script, "x", place, str(HELPER / "noctis-firewall-load")], check=True, capture_output=True)
+                self.assertEqual(Path(place, "run/conf.d/99-noctis-closed.conf").exists(), closed)
 
     def test_killswitch_without_vpn_is_refused(self):
         self.replace(firewall, "load_ruleset", mock.Mock(side_effect=AssertionError("must not be reached")))
@@ -493,6 +673,33 @@ class Usb(Sandbox):
 
 
 # ----------------------------------------------------------------------------------- system
+
+
+class Pending(Sandbox):
+    def test_nothing_changes_between_a_restoration_and_the_restart(self):
+        self.replace(system, "root_filesystem", lambda: ["btrfs", "/root.noctis-before-20260101T000000Z", "/dev/x"])
+        for verb, arguments in ((system.verb_update_apply, []), (system.verb_update_apply, ["--offline"]), (system.verb_boot_menu, ["--timeout", "3"]),
+                                (modules.verb_install, ["essai"]), (modules.verb_remove, ["essai"]), (system.verb_snapshot_create, ["x"])):
+            with self.subTest(verb.__name__), self.assertRaisesRegex(HelperError, "attend le redémarrage"):
+                verb(arguments)
+
+    def test_the_dnf_guard(self):
+        script = ROOTFS / "usr/lib/noctis/dnf-snapshot"
+        action = (ROOTFS / "etc/dnf/libdnf5-plugins/actions.d/50-noctis-snapshot.actions").read_text("utf-8")
+        self.assertRegex(action, r"(?m)^pre_transaction:::enabled=host-only raise_error=1:/usr/lib/noctis/dnf-snapshot guard$")
+        fake = self.file("/bin/findmnt", '#!/usr/bin/bash\necho "$SUBVOLUME"\n', 0o755)
+        for subvolume, refused in (("/root", False), ("", False), ("/root.noctis-before-20260101T000000Z", True)):
+            found = subprocess.run(["bash", script, "guard"], env={"PATH": f"{fake.parent}:/usr/bin", "SUBVOLUME": subvolume}, capture_output=True, text=True, check=False)
+            self.assertEqual((found.returncode, found.stdout.startswith("error=Une restauration"), bool(found.stdout)), (0, refused, refused))
+
+    def test_a_closed_terminal_does_not_stop_the_helper(self):
+        before = signal.getsignal(signal.SIGHUP), signal.getsignal(signal.SIGINT)
+        with system.exclusive():
+            os.kill(os.getpid(), signal.SIGHUP)
+            os.kill(os.getpid(), signal.SIGINT)
+            inherited = subprocess.run(["grep", "SigIgn", "/proc/self/status"], capture_output=True, text=True, check=True).stdout
+        self.assertEqual((signal.getsignal(signal.SIGHUP), signal.getsignal(signal.SIGINT)), before)
+        self.assertEqual(int(inherited.split()[1], 16) & 0b11, 0, "the programs it starts keep the usual behaviour")
 
 
 class Boot(Sandbox):
@@ -744,6 +951,36 @@ class Catalogue(Sandbox):
         self.assertEqual(len(modules.install_packages(["a", "b"])), 1)
         with self.assertRaises(HelperError):
             modules.install_packages(["a", "b"])
+
+    def test_an_interrupted_installation_can_be_undone_or_resumed(self):
+        installed, key = {"shared"}, "A" * 40
+        trusted = set()
+        self.replace(modules, "is_installed", lambda name: name in installed)
+        self.replace(modules, "check_key", lambda _repo: None)
+        self.replace(modules, "trusted_keys", lambda: set(trusted))
+        self.module(kind="repo+dnf", repo=self.REPO, packages=["essai", "shared"])
+
+        def killed(*_args, **_options):
+            installed.add("essai")
+            trusted.add(key)
+            raise KeyboardInterrupt
+
+        self.replace(modules, "dnf", killed)
+        with self.assertRaises(KeyboardInterrupt):
+            modules.verb_install(["essai"])
+        record = modules.records()["essai"]
+        self.assertEqual((record["added"], record["repos"], record["keys"]), (["essai"], ["essai"], [key]))
+        modules.dnf = lambda *_args, **_options: finished()
+        self.assertEqual(modules.verb_install(["essai"])["added"], ["essai"], "a second installation does not take the package for the owner's")
+        self.assertEqual(modules.records()["essai"]["keys"], [key])
+
+    def test_a_refused_installation_leaves_no_record(self):
+        self.replace(modules, "is_installed", lambda _name: False)
+        self.replace(modules, "dnf", mock.Mock(side_effect=HelperError("DNF", detail="x")))
+        self.module()
+        with self.assertRaises(HelperError):
+            modules.verb_install(["essai"])
+        self.assertEqual(modules.records(), {})
 
     def test_removal_only_touches_what_the_module_added(self):
         removed, keys = [], []

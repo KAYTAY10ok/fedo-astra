@@ -3,6 +3,7 @@
     sudo python3 -m unittest -v tests/security/test_netns.py
 """
 
+import json
 import os
 import shutil
 import subprocess
@@ -14,6 +15,7 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parents[1] / "helper")]
 
 import noctis_firewall as firewall  # noqa: E402
+import noctis_security as security  # noqa: E402
 from netns_lab import CLIENT, INNER4, INNER6, NET, ROUTER4, SERVER4, SERVER6, VPN4, VPN_PORT, Lab, sh  # noqa: E402
 
 CLEAR = {
@@ -162,6 +164,36 @@ class Namespaces(unittest.TestCase):
             "IPv6": ("tcp", SERVER6, 443), "ping": ("ping", SERVER4),
         }, False)
         self.assertFalse(self.lab.probe("ping", "192.0.2.2", namespace=NET), "incoming packets must be dropped")
+
+    def test_a_tunnel_gets_its_routes_back_after_the_emergency_cut(self):
+        """wg-quick keeps its default route in a table of its own, which the kernel empties when the link goes down."""
+        self.lab.tunnel_up()
+        for family in ("-4", "-6"):
+            sh("ip", "-n", CLIENT, family, "route", "add", "default", "dev", "wg0", "table", "51820")
+            sh("ip", "-n", CLIENT, family, "rule", "add", "not", "fwmark", "51820", "table", "51820")
+        sh("ip", "netns", "exec", CLIENT, "wg", "set", "wg0", "fwmark", "51820")
+        code = (
+            "import json, sys; sys.path.insert(0, sys.argv[1]); import noctis_security as s; links = []\n"
+            "record = {'manual': s.manual_links()}; s.cut_links(links); down = s.interfaces_up()\n"
+            "print(json.dumps([links, down, s.restore_manual_links({**record, 'links': links})]))"
+        )
+        paths = {"IPv4": ("-4", "1.1.1.1"), "IPv6": ("-6", "2606:4700:4700::1111")}
+
+        def seen():
+            routes = {name: sh("ip", "-n", CLIENT, family, "route", "get", address).stdout for name, (family, address) in paths.items()}
+            main = [sh("ip", "-n", CLIENT, family, "route", "show", "default").stdout.split() for family in ("-4", "-6")]
+            return {name: " dev wg0 " in text for name, text in routes.items()}, main
+
+        try:
+            before = seen()
+            self.assertEqual(before[0], {"IPv4": True, "IPv6": True})
+            answer = json.loads(sh("ip", "netns", "exec", CLIENT, sys.executable, "-B", "-c", code, str(Path(security.__file__).parent)).stdout)
+            self.assertEqual((sorted(answer[0]), answer[1:]), (["eth0", "wg0"], [[], []]))
+            self.assertEqual(seen(), before)
+            self.expect({"tunnel": TUNNEL["tunnel IPv4 TCP"], "tunnel IPv6": TUNNEL["tunnel IPv6 TCP"]}, True)
+        finally:
+            for family in ("-4", "-6"):
+                sh("ip", "-n", CLIENT, family, "rule", "delete", "not", "fwmark", "51820", "table", "51820", check=False)
 
     def test_9_independent_tables_add_up(self):
         """The kill switch, the profile policy and the emergency cut never open what another closes."""

@@ -265,6 +265,7 @@ class RealTools(unittest.TestCase):
         machine.file("/etc/marker", "before")
         machine.file("/var/lib/machines/guest", "kept")
         machine.file("/home/document", "mine")
+        (machine.root / "system-update").symlink_to("/usr/lib/sysimage/libdnf5/offline")
         created = self.helper("snapshot-create", "Avant l'essai")["snapshots"]
         self.assertEqual([item["config"] for item in created], ["root", "home"])
         number = created[0]["number"]
@@ -274,22 +275,37 @@ class RealTools(unittest.TestCase):
         machine.file("/etc/added", "x")
         machine.file("/home/document", "mine, edited")
         # A kernel installed after the snapshot: its modules are not in there.
+        # Protection raised since then, and an update that was waiting when the snapshot was taken.
+        self.assertIn("PROFILE", machine.file("/etc/noctis/security.conf", "PROFILE=lockdown\nKILLSWITCH=on\n") or machine.read("/etc/noctis/security.conf"))
+        machine.file("/var/lib/noctis/nft/egress.nft", "egress", 0o600)
+        machine.file("/var/lib/noctis/nft/killswitch.nft", "killswitch", 0o600)
+        machine.file("/var/lib/noctis/security-applied.json", '{"profile": "lockdown"}')
+        (machine.root / "system-update").unlink()
         newer = "9.9.9-1.fc45.x86_64"
         machine.file(f"/boot/vmlinuz-{newer}", "x")
         machine.entry(newer)
+        machine.chroot("/usr/libexec/noctis/noctis-boot-entry", "update")
+        self.assertIn(newer, machine.read("/boot/grub2/noctis-performance.cfg"))
 
         self.helper("snapshot-restore", "999", ok=False)
         answer = self.helper("snapshot-restore", str(number))
         self.assertTrue(answer["reboot_required"])
         self.assertTrue(any(newer in text for text in answer["warnings"]), answer["warnings"])
+        self.assertIn(f"vmlinuz-{machine.kernel} ", machine.read("/boot/grub2/noctis-performance.cfg"), "Ultra Performance follows")
+        for text in ("mise à jour était programmée", "niveau de sécurité actuel", "coupe-circuit VPN"):
+            self.assertTrue(any(text in warning for warning in answer["warnings"]), answer["warnings"])
         self.assertEqual(machine.read("/etc/marker"), "after", "the running system is not modified")
-        for arguments in (["snapshot-restore", str(number)], ["snapshot-create", "x"]):
+        for arguments in (["snapshot-restore", str(number)], ["snapshot-create", "x"], ["update-apply"], ["boot-menu", "--timeout", "3"]):
             self.assertIn("attend le redémarrage", self.helper(*arguments, ok=False)["error"])
         self.assertTrue(self.helper("snapshot-list")["restore_pending"])
 
         machine.stop()
         machine.start()
         self.assertEqual((machine.read("/etc/marker"), (machine.root / "etc/added").exists()), ("before", False))
+        self.assertFalse((machine.root / "system-update").is_symlink(), "the old update does not start again")
+        self.assertRegex(machine.read("/etc/noctis/security.conf"), r"PROFILE=lockdown\nKILLSWITCH=on\n$")
+        self.assertEqual((machine.read("/var/lib/noctis/nft/egress.nft"), machine.read("/var/lib/noctis/nft/killswitch.nft")), ("egress", "killswitch"))
+        self.assertFalse((machine.root / "var/lib/noctis/security-applied.json").exists())
         self.assertEqual(machine.read("/var/lib/machines/guest"), "kept", "nested subvolumes follow")
         self.assertEqual(machine.read("/home/document"), "mine, edited", "personal files are not part of a system restoration")
         entries = [item.name for item in (machine.root / "boot/loader/entries").iterdir()]

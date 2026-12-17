@@ -435,26 +435,15 @@ def verb_install(args):
         earlier = done.get(identifier, {})
         known = set(earlier.get("added", []))
         before = present(data["packages"]) - known
-        warnings = []
-        if data["kind"] == "repo+dnf":
-            warnings = _install_with_repositories(data, entry, earlier)
-        elif data["kind"] == "dnf":
-            warnings = install_packages(data["packages"])
-        else:
-            entry["dependencies"] = list(earlier.get("dependencies", []))
-            if data["format"] == "rpm":
-                dependencies, warnings = install_rpm_files(data)
-                entry["dependencies"] += dependencies
-            else:
-                entry["dependencies"] += install_dependencies(data.get("requires", []))
-                if data["packages"]:
-                    warnings = install_packages(data["packages"])
-                install_zip(data)
-                entry["install_dir"] = data["install_dir"]
-        missing = sorted(set(data["packages"]) - present(data["packages"]))
-        if missing:
-            raise HelperError("Paquets absents après l'installation : " + ", ".join(missing) + ".")
         entry["added"] = sorted(set(data["packages"]) - before)
+        # Recorded first: after an interruption "remove" can still undo everything, and a second
+        # installation still knows what was not there before.
+        save_record(identifier, {**entry, **earlier, "added": entry["added"], **_planned(data, earlier)})
+        try:
+            warnings = _install(data, entry, earlier)
+        except HelperError:
+            save_record(identifier, earlier or None)
+            raise
         save_record(identifier, entry)
         log(f"module {identifier} installed, packages added: {' '.join(entry['added'])}")
         return {
@@ -465,6 +454,43 @@ def verb_install(args):
             "steps": data.get("steps", []),
             "warnings": warnings,
         }
+
+
+def _planned(data, earlier):
+    """What an installation is about to add besides its packages."""
+    if data["kind"] == "repo+dnf":
+        repositories = _repositories(data)
+        keys = {key for repo in repositories for key in repo["fingerprints"]} - trusted_keys()
+        return {"repos": [repo["id"] for repo in repositories], "keys": sorted(keys | set(earlier.get("keys", []))),
+                "swaps": [*earlier.get("swaps", []), *_pending_swaps(data)]}
+    return {"install_dir": data["install_dir"]} if data.get("format") == "zip" else {}
+
+
+def _pending_swaps(data):
+    return [swap for swap in data.get("swap", []) if is_installed(swap["remove"]) and not ok(["rpm", "--quiet", "-q", swap["install"]])]
+
+
+def _install(data, entry, earlier):
+    warnings = []
+    if data["kind"] == "repo+dnf":
+        warnings = _install_with_repositories(data, entry, earlier)
+    elif data["kind"] == "dnf":
+        warnings = install_packages(data["packages"])
+    else:
+        entry["dependencies"] = list(earlier.get("dependencies", []))
+        if data["format"] == "rpm":
+            dependencies, warnings = install_rpm_files(data)
+            entry["dependencies"] += dependencies
+        else:
+            entry["dependencies"] += install_dependencies(data.get("requires", []))
+            if data["packages"]:
+                warnings = install_packages(data["packages"])
+            install_zip(data)
+            entry["install_dir"] = data["install_dir"]
+    missing = sorted(set(data["packages"]) - present(data["packages"]))
+    if missing:
+        raise HelperError("Paquets absents après l'installation : " + ", ".join(missing) + ".")
+    return warnings
 
 
 def _install_with_repositories(data, entry, earlier):
@@ -481,16 +507,15 @@ def _install_with_repositories(data, entry, earlier):
     try:
         for repo in repositories:
             core.atomic_write(repo_file(repo["id"]), render_repo(repo))
-        for swap in data.get("swap", []):
-            if is_installed(swap["remove"]) and not ok(["rpm", "--quiet", "-q", swap["install"]]):
-                dnf("swap", swap["remove"], swap["install"])
-                entry["swaps"].append(swap)
+        for swap in _pending_swaps(data):
+            dnf("swap", swap["remove"], swap["install"])
+            entry["swaps"].append(swap)
         warnings = install_packages(data["packages"])
     except HelperError as error:
         undo_swaps([swap for swap in entry["swaps"] if swap not in earlier.get("swaps", [])])
         drop_unused({"repos": fresh, "keys": sorted((wanted & trusted_keys()) - trusted)}, data["id"])
         raise error if "detail" not in error.details else dnf_error(error) from None
-    entry["keys"] = sorted(set(entry["keys"]) | ((wanted & trusted_keys()) - trusted))
+    entry["keys"] = sorted((set(entry["keys"]) | (wanted - trusted)) & trusted_keys())
     return warnings
 
 

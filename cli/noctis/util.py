@@ -3,6 +3,7 @@ import contextlib
 import fcntl
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -12,7 +13,7 @@ import time
 from pathlib import Path
 
 from . import paths
-from .errors import NoctisError
+from .errors import BusyError, NoctisError
 
 
 def read_json(path, default=None):
@@ -60,9 +61,25 @@ def lock(name="engine", timeout=20):
                 break
             except BlockingIOError:
                 if time.monotonic() > deadline:
-                    raise NoctisError("Une autre opération Noctis est en cours, réessayez dans un instant.") from None
+                    raise BusyError("Une autre opération Noctis est en cours, réessayez dans un instant.") from None
                 time.sleep(0.05)
         yield
+
+
+_STAMP = re.compile(r"(\d{8}-\d{6})(?:-(\d+))?$")
+
+
+def stamp_key(name):
+    """Sort key of a name that ends with a stamp of next_stamp()."""
+    match = _STAMP.search(name)
+    return (match[1], int(match[2] or 1)) if match else ("", 0)
+
+
+def next_stamp(names):
+    """<date>-<time>[-<serial>], always after every stamp in names: the local clock goes back with
+    daylight saving time, when travelling, or after Windows wrote its own time to the hardware clock."""
+    now, last = time.strftime("%Y%m%d-%H%M%S"), max(map(stamp_key, names), default=("", 0))
+    return now if (now, 1) > last else f"{last[0]}-{last[1] + 1}"
 
 
 def have(program):
@@ -153,8 +170,31 @@ def terminate(pid, timeout=2.0):
 
 
 def notify(title, body="", urgency="normal"):
-    if os.environ.get("WAYLAND_DISPLAY") and have("notify-send"):
-        run(["notify-send", "-a", "Noctis", "-u", urgency, "-i", "preferences-desktop-theme", title, body], timeout=5)
+    """Returns False when nobody could show it."""
+    return bool(os.environ.get("WAYLAND_DISPLAY")) and have("notify-send") and \
+        run(["notify-send", "-a", "Noctis", "-u", urgency, "-i", "preferences-desktop-theme", title, body], timeout=5).returncode == 0
+
+
+def _notices():
+    return paths.runtime() / "notices.json"
+
+
+def announce(title, body):
+    """Tell something that must not be missed: now, or at the start of the session when nothing
+    shows notifications yet."""
+    progress(f"{title} : {body}")
+    if not notify(title, body, "critical"):
+        waiting = read_json(_notices(), [])
+        with contextlib.suppress(OSError):
+            write_json(_notices(), [*(waiting if isinstance(waiting, list) else []), body])
+
+
+def pending_notices():
+    """What announce() could not show. Asking empties the list."""
+    waiting = read_json(_notices(), [])
+    with contextlib.suppress(OSError):
+        _notices().unlink(missing_ok=True)
+    return [item for item in waiting if isinstance(item, str)] if isinstance(waiting, list) else []
 
 
 def now():

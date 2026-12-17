@@ -11,6 +11,7 @@ import json
 import os
 import pwd
 import re
+import shutil
 import syslog
 import time
 from pathlib import Path
@@ -30,10 +31,11 @@ BASELINE = f"{STATE_DIR}/security-baseline.json"
 APPLIED = f"{STATE_DIR}/security-applied.json"
 KILL_STATE = f"{STATE_DIR}/net-kill.json"
 KILLSWITCH_STATE = f"{STATE_DIR}/killswitch.json"
+EGRESS_STATE = f"{STATE_DIR}/egress-vpn.json"
 EGRESS_RULES = f"{STATE_DIR}/nft/egress.nft"
 KILLSWITCH_RULES = f"{STATE_DIR}/nft/killswitch.nft"
 LIVE_STATE = "/run/noctis/security-state.json"
-# Written by noctis-firewall-load when nft is unusable while the kill switch must be on.
+# Written by noctis-firewall-load when the rules of the kill switch or of lockdown cannot be loaded.
 NM_CLOSED = "/run/NetworkManager/conf.d/99-noctis-closed.conf"
 
 RESOLVED_DROPIN = "/etc/systemd/resolved.conf.d/90-noctis-profile.conf"
@@ -84,28 +86,40 @@ QUIET_ZONES = NOCTIS_ZONES | {"libvirt", "libvirt-routed", "noctis-isolated", "d
 # --------------------------------------------------------------------- persistent documents
 
 
-def current_profile():
+def in_system(system, name):
+    """Path of a file in another system tree, or in the running one when system is None."""
+    return core.path(name) if system is None else Path(system) / name.lstrip("/")
+
+
+def current_profile(system=None):
     """Configured profile. An unreadable value counts as the strictest one, so that a damaged
     file can never be used to relax the system without authentication."""
-    configuration = core.path(CONF)
+    configuration = in_system(system, CONF)
     if not configuration.exists():
         return "daily"
     value = core.read_conf(configuration).get("PROFILE", "")
     return value if value in core.STRICTNESS else "lockdown"
 
 
-def killswitch_wanted():
-    return core.conf_bool(core.read_conf(core.path(CONF)), "KILLSWITCH")
+def killswitch_wanted(system=None):
+    values = core.read_conf(in_system(system, CONF))
+    if "KILLSWITCH" not in values:
+        # The early loader goes by the rules file: a rewritten configuration must not contradict it.
+        return in_system(system, KILLSWITCH_RULES).exists()
+    return core.conf_bool(values, "KILLSWITCH")
+
+
+def conf_text(profile, killswitch):
+    return (
+        "# Written by noctis-helper. Change it with: noctis security apply, noctis vpn killswitch.\n"
+        f"PROFILE={profile}\nKILLSWITCH={'on' if killswitch else 'off'}\n"
+    )
 
 
 def write_conf(profile=None, killswitch=None):
     profile = current_profile() if profile is None else profile
     killswitch = killswitch_wanted() if killswitch is None else killswitch
-    core.atomic_write(
-        core.path(CONF),
-        "# Written by noctis-helper. Change it with: noctis security apply, noctis vpn killswitch.\n"
-        f"PROFILE={profile}\nKILLSWITCH={'on' if killswitch else 'off'}\n",
-    )
+    core.atomic_write(core.path(CONF), conf_text(profile, killswitch))
 
 
 def options():
@@ -317,6 +331,9 @@ def collect_state(early=False):
     expected = {firewall.EGRESS} if core.STRICTNESS[state["profile"]] > 0 else set()
     expected |= {firewall.KILLSWITCH} if wanted else set()
     state["degraded"] = sorted(expected - tables)
+    refused = len(killswitch_state().get("unapproved", [])) if wanted else 0
+    if refused:
+        state["killswitch_unapproved"] = refused
     if firewall.EGRESS in tables:
         state["blocked_connections"] = sum(firewall.counters(firewall.EGRESS).values())
     return state
@@ -328,14 +345,116 @@ def refresh(early=False):
     return state
 
 
+# ------------------------------------------------------------------------------ VPN servers
+
+# NetworkManager lets any program of the session add a connection. The servers that the rules allow
+# are therefore those configured when an administrator turned the kill switch on, or when the
+# profile was entered; what is added later waits for the same decision.
+
+
+def killswitch_state():
+    data = core.read_json(core.path(KILLSWITCH_STATE))
+    return data if isinstance(data, dict) else {}
+
+
+def egress_state():
+    data = core.read_json(core.path(EGRESS_STATE))
+    return data if isinstance(data, dict) else {}
+
+
+def configured_servers(connections):
+    return sorted({(item.host, item.proto, item.port) for connection in connections for item in connection["endpoints"]})
+
+
+def only_approved(connections, approved):
+    """(connections reduced to the approved servers, "host port/protocol" of the others)."""
+    accepted = {tuple(item) for item in approved}
+    refused = [item for item in configured_servers(connections) if item not in accepted]
+    kept = [
+        {**connection, "endpoints": [item for item in connection["endpoints"] if (item.host, item.proto, item.port) in accepted]}
+        for connection in connections
+    ]
+    return kept, [f"{host} {port}/{proto}" for host, proto, port in refused]
+
+
+def resolve_servers(connections, cached_hosts):
+    """(endpoints with addresses, names with their addresses, unresolved names). cached_hosts answers
+    for names that cannot be resolved now, typically because the rules themselves block DNS."""
+    endpoints, hosts, unresolved = set(), {}, set()
+    for host, proto, port in configured_servers(connections):
+        addresses = hosts.get(host) or cached_hosts.get(host) or firewall.resolve(host)
+        if not addresses:
+            unresolved.add(host)
+            continue
+        if addresses != [host]:
+            hosts[host] = addresses
+        endpoints |= {(address, proto, port) for address in addresses}
+    return endpoints, hosts, sorted(unresolved)
+
+
+def known_hosts():
+    """Addresses recorded for the server names that the rules in force allow."""
+    return {**egress_state().get("hosts", {}), **(killswitch_state().get("hosts", {}) if killswitch_wanted() else {})}
+
+
+def pin_names():
+    """Answer for these names locally: reconnecting then needs no DNS query outside the tunnel."""
+    target = core.path(PINNED_NAMES)
+    hosts = known_hosts()
+    before = core.read_text(target, None)
+    after = firewall.static_records(hosts) if hosts else None
+    if before == after:
+        return
+    if after is None:
+        target.unlink(missing_ok=True)
+    else:
+        core.atomic_write(target, after)
+    if service_active("systemd-resolved.service"):
+        ok(["systemctl", "reload-or-restart", "systemd-resolved.service"], timeout=40)
+
+
+# --------------------------------------------------------------------------- closed network
+
+
+def drop_table(name):
+    """Remove a table and return warnings. An unusable nft must not keep the owner from opening the
+    network again: this only fails when nft still answers that the table is there."""
+    try:
+        firewall.delete_table(name)
+        return []
+    except HelperError as error:
+        if name in firewall.loaded_tables():
+            raise
+        log(f"table {name} not removed: {error}", syslog.LOG_ERR)
+        return ["nft est inutilisable : si des règles sont encore chargées, elles disparaîtront au prochain démarrage."]
+
+
+def network_must_stay_closed():
+    """True while rules are missing without which no packet may leave."""
+    needed = {firewall.KILLSWITCH} if killswitch_wanted() else set()
+    if current_profile() == "lockdown":
+        needed.add(firewall.EGRESS)
+    return bool(needed and needed - firewall.loaded_tables())
+
+
+def reopen_networkmanager():
+    closed = core.path(NM_CLOSED)
+    if closed.exists() and not network_must_stay_closed():
+        closed.unlink()
+        ok(["systemctl", "try-restart", "NetworkManager.service"], timeout=60)
+
+
 # ---------------------------------------------------------------------------------- profile
 
 
 class Transition:
-    """Apply one profile. Steps marked critical raise, the others only add a warning."""
+    """Apply one profile. Steps marked critical raise, the others only add a warning.
+    approved: the VPN servers accepted earlier; None accepts those that are configured now."""
 
-    def __init__(self, profile):
+    def __init__(self, profile, approved=None):
         self.profile = profile
+        self.approved = approved
+        self.hosts = {}
         self.definition = definition(profile)
         self.level = self.definition["level"]
         self.options = options()
@@ -350,12 +469,26 @@ class Transition:
         if mode == "open":
             return None
         strict = mode == "allowlist"
-        endpoints = [endpoint for connection in firewall.vpn_connections() for endpoint in connection["endpoints"]]
+        allow_vpn = self.options["vpn"] if strict else True
+        connections = firewall.vpn_connections()
+        if self.approved is None:
+            self.approved = configured_servers(connections)
+        connections, refused = only_approved(connections, self.approved)
+        if refused and allow_vpn:
+            self.notes.append(
+                "Serveurs VPN ajoutés depuis l'activation de ce niveau, non autorisés : " + ", ".join(refused)
+                + ". Repassez par le niveau quotidien pour les accepter."
+            )
+        endpoints = [endpoint for connection in connections for endpoint in connection["endpoints"]]
+        if strict and allow_vpn:
+            servers, self.hosts, unresolved = resolve_servers(connections, known_hosts())
+            endpoints = [firewall.Endpoint(*server) for server in servers]
+            self.warnings += [f"Serveur VPN introuvable, il restera bloqué : {host}." for host in unresolved]
         ruleset = firewall.render_egress(
             mode,
             rules=firewall.load_allow_list(core.path(LOCKDOWN_LIST if strict else EGRESS_LIST)),
             vpn_endpoints=endpoints,
-            allow_vpn=self.options["vpn"] if strict else True,
+            allow_vpn=allow_vpn,
         )
         firewall.check_ruleset(ruleset)
         return ruleset
@@ -373,17 +506,21 @@ class Transition:
         self.updates()
         write_conf(profile=self.profile)
         core.write_json(core.path(APPLIED), {"profile": self.profile, "at": core.now()})
+        reopen_networkmanager()
 
     # -- critical steps
 
     def egress(self):
         saved = core.path(EGRESS_RULES)
         if self.ruleset is None:
-            firewall.delete_table(firewall.EGRESS)
+            self.warnings += drop_table(firewall.EGRESS)
             saved.unlink(missing_ok=True)
+            core.path(EGRESS_STATE).unlink(missing_ok=True)
         else:
             firewall.load_ruleset(self.ruleset)
             core.atomic_write(saved, self.ruleset, mode=0o600)
+            core.write_json(core.path(EGRESS_STATE), {"approved": self.approved, "hosts": self.hosts}, mode=0o600)
+        pin_names()
 
     def zone(self):
         if not tool("firewall-cmd"):
@@ -545,7 +682,8 @@ class Transition:
                 self.notes.append("USBGuard était déjà actif : vos propres règles restent en place.")
             return
         try:
-            policy = usb_policy()
+            # Same reason: the devices accepted when lockdown was entered stay the list.
+            policy = (core.read_text(rules) if "usbguard" in self.baseline else "") or usb_policy()
         except HelperError as error:
             self.warnings.append(f"USBGuard laissé désactivé : {error}")
             return
@@ -585,12 +723,9 @@ class Transition:
             self.warnings.append(f"Le réseau virtuel isolé « {ISOLATED_NETWORK} » n'a pas pu être défini.")
 
     def updates(self):
-        if not self.definition["auto_updates"]:
-            return
-        if ok(["systemctl", "is-enabled", "--quiet", "dnf5-automatic.timer"]):
-            return
-        if not ok(["systemctl", "enable", "--now", "dnf5-automatic.timer"]):
-            self.warnings.append("Les mises à jour de sécurité automatiques n'ont pas pu être activées.")
+        # The installer enables the timer and no profile disables it: when it is off, the owner chose so.
+        if self.definition["auto_updates"] and not ok(["systemctl", "is-enabled", "--quiet", "dnf5-automatic.timer"]):
+            self.notes.append("Les mises à jour de sécurité automatiques sont désactivées : ce réglage est conservé.")
 
 
 def ensure_isolated_network():
@@ -713,12 +848,15 @@ def apply_profile(target, may_relax):
         previous = current_profile()
         if not may_relax and core.STRICTNESS[target] < core.STRICTNESS[previous]:
             raise HelperError("Assouplir la protection demande l'autorisation d'un administrateur.", code=3)
-        transition = Transition(target)
+        approved = egress_state().get("approved")
+        # Applying the same profile again needs no password: it must not accept new VPN servers.
+        entering = may_relax or core.STRICTNESS[target] > core.STRICTNESS[previous]
+        transition = Transition(target, None if entering else approved)
         try:
             transition.apply()
         except HelperError as error:
             log(f"profile {target} failed, returning to {previous}: {error}", syslog.LOG_ERR)
-            restored = _return_to(previous)
+            restored = _return_to(previous, approved)
             refresh()
             suffix = " L'état précédent a été rétabli." if restored else " L'état précédent n'a pas pu être entièrement rétabli."
             raise HelperError(str(error) + suffix, **error.details) from None
@@ -733,9 +871,9 @@ def apply_profile(target, may_relax):
         return {"profile": target, "previous": previous, "warnings": transition.warnings, "notes": transition.notes, "state": state}
 
 
-def _return_to(previous):
+def _return_to(previous, approved):
     try:
-        Transition(previous).apply()
+        Transition(previous, approved).apply()
         return True
     except HelperError as error:
         log(f"cannot return to {previous}: {error}", syslog.LOG_CRIT)
@@ -758,21 +896,11 @@ def verb_refresh(args):
 # ------------------------------------------------------------------------------- kill switch
 
 
-def collect_killswitch(connections, cached_hosts, extra_interface=None):
-    """Resolve what the ruleset needs. cached_hosts answers for names that cannot be resolved now,
-    typically because the kill switch itself blocks DNS outside the tunnel."""
-    endpoints, hosts, unresolved, interfaces = set(), {}, [], set()
-    for connection in connections:
-        if connection["interface"]:
-            interfaces.add(connection["interface"])
-        for endpoint in connection["endpoints"]:
-            addresses = hosts.get(endpoint.host) or cached_hosts.get(endpoint.host) or firewall.resolve(endpoint.host)
-            if not addresses:
-                unresolved.append(endpoint.host)
-                continue
-            if addresses != [endpoint.host]:
-                hosts[endpoint.host] = addresses
-            endpoints |= {(address, endpoint.proto, endpoint.port) for address in addresses}
+def collect_killswitch(connections, approved, cached_hosts, extra_interface=None):
+    """What the ruleset needs, in the form saved in KILLSWITCH_STATE."""
+    connections, refused = only_approved(connections, approved)
+    endpoints, hosts, unresolved = resolve_servers(connections, cached_hosts)
+    interfaces = {connection["interface"] for connection in connections if connection["interface"]}
     interfaces |= {vpn["interface"] for vpn in active_vpns(extra_interface) if vpn["interface"]}
     if extra_interface:
         interfaces.add(extra_interface)
@@ -780,15 +908,10 @@ def collect_killswitch(connections, cached_hosts, extra_interface=None):
         "interfaces": sorted(interfaces),
         "endpoints": sorted([address, proto, port] for address, proto, port in endpoints),
         "hosts": hosts,
-        "unresolved": sorted(set(unresolved)),
+        "unresolved": unresolved,
+        "approved": [list(item) for item in approved],
+        "unapproved": refused,
     }
-
-
-def reopen_networkmanager():
-    closed = core.path(NM_CLOSED)
-    if closed.exists():
-        closed.unlink()
-        ok(["systemctl", "try-restart", "NetworkManager.service"], timeout=60)
 
 
 def install_killswitch(facts):
@@ -797,22 +920,8 @@ def install_killswitch(facts):
     core.atomic_write(core.path(KILLSWITCH_RULES), ruleset, mode=0o600)
     firewall.load_ruleset(ruleset)
     core.write_json(core.path(KILLSWITCH_STATE), facts, mode=0o600)
-    pin_names(facts["hosts"])
+    pin_names()
     reopen_networkmanager()
-
-
-def pin_names(hosts):
-    target = core.path(PINNED_NAMES)
-    before = core.read_text(target, None)
-    after = firewall.static_records(hosts) if hosts else None
-    if before == after:
-        return
-    if after is None:
-        target.unlink(missing_ok=True)
-    else:
-        core.atomic_write(target, after)
-    if service_active("systemd-resolved.service"):
-        ok(["systemctl", "reload-or-restart", "systemd-resolved.service"], timeout=40)
 
 
 def verb_killswitch(args):
@@ -820,19 +929,18 @@ def verb_killswitch(args):
         raise UsageError("Utilisation : killswitch on|off.")
     with Lock("security"):
         if args == ["off"]:
-            firewall.delete_table(firewall.KILLSWITCH)
+            warnings = drop_table(firewall.KILLSWITCH)
             for name in (KILLSWITCH_RULES, KILLSWITCH_STATE):
                 core.path(name).unlink(missing_ok=True)
             write_conf(killswitch=False)
-            pin_names({})
+            pin_names()
             reopen_networkmanager()
-            return {"killswitch": False, "warnings": [], "state": refresh()}
+            return {"killswitch": False, "warnings": warnings, "state": refresh()}
 
         connections = firewall.vpn_connections()
         if not connections:
             raise HelperError("Aucune connexion WireGuard ou OpenVPN n'est configurée : le coupe-circuit bloquerait tout.")
-        cached = (core.read_json(core.path(KILLSWITCH_STATE), {}) or {}).get("hosts", {}) if killswitch_wanted() else {}
-        facts = collect_killswitch(connections, cached)
+        facts = collect_killswitch(connections, configured_servers(connections), known_hosts())
         if not facts["endpoints"]:
             raise HelperError("Aucun serveur VPN n'a pu être résolu : vérifiez la connexion Internet puis réessayez.")
         already = killswitch_wanted()
@@ -844,6 +952,7 @@ def verb_killswitch(args):
                 core.path(KILLSWITCH_RULES).unlink(missing_ok=True)
                 write_conf(killswitch=False)
             raise
+        log("kill switch on, VPN servers: " + ", ".join(f"{host} {port}/{proto}" for host, proto, port in facts["approved"]), syslog.LOG_NOTICE)
         state = refresh()
         warnings = [f"Serveur VPN introuvable, il restera bloqué : {host}." for host in facts["unresolved"]]
         if not state["vpn"]["active"]:
@@ -852,11 +961,14 @@ def verb_killswitch(args):
 
 
 def sync_killswitch(extra_interface=None, reload=False):
-    """Follow a tunnel interface that appeared, disappeared or was added to a connection."""
+    """Follow a tunnel interface that appeared, disappeared or was added to a connection. Servers that
+    the administrator has not seen stay blocked until the kill switch is turned on again."""
     if not killswitch_wanted():
         return
-    before = core.read_json(core.path(KILLSWITCH_STATE), {}) or {}
-    facts = collect_killswitch(firewall.vpn_connections(), before.get("hosts", {}), extra_interface)
+    before = killswitch_state()
+    facts = collect_killswitch(firewall.vpn_connections(), before.get("approved", []), before.get("hosts", {}), extra_interface)
+    if facts["unapproved"] and facts["unapproved"] != before.get("unapproved"):
+        log("kill switch: VPN servers added later stay blocked: " + ", ".join(facts["unapproved"]), syslog.LOG_WARNING)
     if reload or facts != before or firewall.KILLSWITCH not in firewall.loaded_tables():
         install_killswitch(facts)
 
@@ -878,6 +990,43 @@ def interfaces_up():
         if "LOWER_UP" in link.get("flags", []) and link.get("addr_info"):
             found.append(name)
     return found
+
+
+def manual_links():
+    """IPv6 addresses and routes of the links that NetworkManager does not manage (wg-quick, for
+    example): the kernel forgets both when a link goes down."""
+    managed = set()
+    for line in output(["nmcli", "--terse", "--escape", "no", "--fields", "STATE,DEVICE", "device"], timeout=8).splitlines():
+        state, _, name = line.partition(":")
+        if state != "unmanaged" and "externally" not in state:
+            managed.add(name)
+    found = {}
+    for name in interfaces_up():
+        if name in managed:
+            continue
+        listing = output(["ip", "-6", "-oneline", "address", "show", "dev", name, "scope", "global", "permanent"])
+        routes = []
+        for family in ("-4", "-6"):
+            for line in output(["ip", family, "route", "show", "table", "all", "dev", name]).splitlines():
+                # The kernel puts its own routes back by itself.
+                if not re.search(r"\bproto (kernel|ra)\b", line):
+                    routes.append([family, *(word for word in line.split() if word not in ("linkdown", "dead"))])
+        found[name] = {"addresses": re.findall(r" inet6 (\S+)", listing), "routes": routes}
+    return found
+
+
+def restore_manual_links(record):
+    warnings = []
+    for name in record.get("links") or []:
+        if not Path(f"/sys/class/net/{name}").exists():
+            continue
+        saved = (record.get("manual") or {}).get(name, {})
+        done = [ok(["ip", "link", "set", "dev", name, "up"])]
+        done += [ok(["ip", "-6", "address", "replace", address, "dev", name, "nodad"]) for address in saved.get("addresses", [])]
+        done += [ok(["ip", family, "route", "replace", *route, "dev", name]) for family, *route in saved.get("routes", [])]
+        if not all(done):
+            warnings.append(f"La liaison « {name} » n'a pas retrouvé toutes ses routes : si c'est un VPN, relancez-le avant d'utiliser Internet.")
+    return warnings
 
 
 def cut_links(record):
@@ -917,6 +1066,7 @@ def _net_kill(problems):
             **snapshot,
             "vpns": [{"uuid": vpn["uuid"], "name": vpn["name"]} for vpn in active_vpns()],
             "links": [],
+            "manual": manual_links(),
         }
         core.write_json(core.path(KILL_STATE), record, mode=0o600)
     for vpn in active_vpns():
@@ -961,14 +1111,11 @@ def _net_kill(problems):
 
 
 def restore_links(record):
-    """Put radios and links back as recorded; without a record, only NetworkManager is enabled."""
+    """Put the radios and NetworkManager back as recorded."""
     warnings = []
     for item in record.get("rfkill") or []:
         if not set_rfkill(item.get("type"), item.get("device"), item.get("soft") or "unblocked"):
             warnings.append(f"La radio {item.get('type')} n'a pas pu être rétablie.")
-    for name in record.get("links") or []:
-        if Path(f"/sys/class/net/{name}").exists():
-            ok(["ip", "link", "set", "dev", name, "up"])
     for key in ("wifi", "wwan", "networking"):
         if not set_nm(key, record.get(key)):
             warnings.append("NetworkManager n'a pas rétabli l'état précédent du réseau.")
@@ -993,8 +1140,10 @@ def verb_net_restore(args):
             default["wifi"] = "enabled"
         # Forget the cut first: the setters below then act on the hardware instead of the record.
         core.path(KILL_STATE).unlink(missing_ok=True)
-        firewall.delete_table(firewall.PANIC)
-        warnings = restore_links(record or default)
+        # Tunnels get their routes back before the filter opens: nothing may leave beside them.
+        warnings = restore_manual_links(record or {})
+        warnings += drop_table(firewall.PANIC)
+        warnings += restore_links(record or default)
         refresh()
     # Unlocked: bringing a tunnel up triggers the dispatcher, which needs the lock for the kill switch.
     vpns = [vpn for vpn in (record or {}).get("vpns", []) if re.fullmatch(r"[0-9a-f-]{36}", str(vpn.get("uuid")))]
@@ -1030,7 +1179,7 @@ def verb_boot_early(args):
         except HelperError as error:
             problems.append(f"cannot load: {what} ({error})")
         log(problems[-1], syslog.LOG_ERR)
-    if killswitch_wanted() and firewall.KILLSWITCH in firewall.loaded_tables():
+    if not network_must_stay_closed():
         core.path(NM_CLOSED).unlink(missing_ok=True)
     return {"ok": not any(item.startswith("cannot") for item in problems), "problems": problems, "state": refresh(early=True)}
 
@@ -1046,7 +1195,7 @@ def repair_egress(profile):
     except HelperError:
         pass
     try:
-        Transition(profile).egress()
+        Transition(profile, egress_state().get("approved")).egress()
         log("outbound policy rebuilt, its saved copy was unusable", syslog.LOG_WARNING)
     except HelperError as error:
         log(f"outbound policy not rebuilt, the built-in one stays: {error}", syslog.LOG_ERR)
@@ -1060,12 +1209,13 @@ def verb_boot_late(args):
         record = core.read_json(core.path(KILL_STATE))
         if isinstance(record, dict) and record.get("boot_id") != boot_id():
             core.path(KILL_STATE).unlink(missing_ok=True)
-            restore_links({**record, "links": []})
+            restore_links(record)
             log("emergency network cut cleared by the reboot", syslog.LOG_NOTICE)
         profile = current_profile()
         applied = core.read_json(core.path(APPLIED), {}) or {}
         if applied.get("profile") != profile:
-            transition = Transition(profile)
+            # Nothing is recorded at the first start; a restored snapshot brings its list along.
+            transition = Transition(profile, egress_state().get("approved"))
             transition.apply()
             for warning in transition.warnings:
                 log(f"profile {profile}: {warning}", syslog.LOG_WARNING)
@@ -1074,7 +1224,7 @@ def verb_boot_late(args):
                 repair_egress(profile)
             if profile == "lockdown":
                 # A radio added while the machine was off has no remembered "blocked" state.
-                Transition(profile).radios()
+                Transition(profile, egress_state().get("approved")).radios()
         # The early loader may have had to load a ruleset that blocks the VPN servers too.
         sync_killswitch(reload=True)
         return {"state": refresh()}
@@ -1086,3 +1236,62 @@ def verb_network_event(args):
     with Lock("security"):
         sync_killswitch(interface)
         return {"state": refresh()}
+
+
+# ------------------------------------------------------------------------ restored snapshot
+
+
+def copy_into(system, name):
+    """Replace a file of another system tree by the one in use, with its mode and SELinux label."""
+    source, target = core.path(name), in_system(system, name)
+    target.unlink(missing_ok=True)
+    if not source.exists():
+        return
+    for parent in reversed(target.parents):
+        if not parent.exists():
+            parent.mkdir()
+            shutil.copystat(core.path(f"/{parent.relative_to(system)}"), parent)
+    shutil.copy2(source, target)
+
+
+def carry_over(system):
+    """Called before a restored snapshot becomes the system of the next start. Protection can only
+    get stricter that way: the stricter of both profiles stays, and so does the kill switch.
+    Returns what the user has to know."""
+    with Lock("security"):
+        profile, killswitch = current_profile(), killswitch_wanted()
+        old_profile, old_killswitch = current_profile(system), killswitch_wanted(system)
+        notes = []
+        if core.STRICTNESS[profile] >= max(1, core.STRICTNESS[old_profile]):
+            for directory in (EGRESS_LIST, LOCKDOWN_LIST):
+                names = {item.name for place in (core.path(directory), in_system(system, directory)) for item in place.glob("*.conf")}
+                for name in sorted(names):
+                    copy_into(system, f"{directory}/{name}")
+            for name in (OPTIONS, EGRESS_RULES, EGRESS_STATE, USB_RULES, NM_DROPIN, RESOLVED_DROPIN):
+                copy_into(system, name)
+            # What leaving the profile has to give back, in either state.
+            before = core.read_json(in_system(system, BASELINE), {}) or {}
+            now = core.read_json(core.path(BASELINE), {}) or {}
+            merged = {**before, **now, "units": {**before.get("units", {}), **now.get("units", {})}}
+            core.write_json(in_system(system, BASELINE), merged, mode=0o600)
+            # The next start then applies the whole profile: services, radios, firewall zone, USB.
+            in_system(system, APPLIED).unlink(missing_ok=True)
+            if profile != old_profile:
+                notes.append("Le niveau de sécurité actuel, plus strict que celui de l'instantané, est conservé.")
+        elif profile != old_profile:
+            profile = old_profile
+            notes.append("L'instantané rétablit un niveau de sécurité plus strict que l'actuel.")
+        if killswitch:
+            copy_into(system, KILLSWITCH_RULES)
+            copy_into(system, KILLSWITCH_STATE)
+            if not old_killswitch:
+                notes.append("Le coupe-circuit VPN, absent de l'instantané, reste activé.")
+        elif old_killswitch:
+            notes.append("L'instantané réactive le coupe-circuit VPN.")
+        configuration = in_system(system, CONF)
+        if not configuration.exists():
+            copy_into(system, CONF)
+        core.ensure_directory(configuration.parent)
+        configuration.write_text(conf_text(profile, killswitch or old_killswitch), encoding="utf-8")
+        configuration.chmod(0o644)
+        return notes

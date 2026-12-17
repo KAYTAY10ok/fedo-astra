@@ -31,8 +31,12 @@ apparence, profil de sécurité, type de démarrage, groupes de logiciels, puis 
 * `EFFACER nvme0n1` efface tout le disque choisi ;
 * `INSTALLER nvme0n1` n'utilise que l'espace libre (voir [DOUBLE-DEMARRAGE.md](DOUBLE-DEMARRAGE.md)).
 
+Lis la ligne « Contenu actuel » : elle indique aussi les disques chiffrés ou formatés sans partition, et le chargeur de
+démarrage d'un système installé sur un autre disque. « vide » veut dire qu'aucun format connu n'a été reconnu : un
+volume VeraCrypt, par exemple, ne se distingue pas d'un disque vierge.
+
 La clé d'installation n'apparaît jamais dans la liste des disques. Juste avant de commencer, l'assistant vérifie que
-le disque confirmé est toujours le même (modèle, numéro de série, taille, partitions).
+le disque confirmé est toujours le même (modèle, numéro de série, taille, contenu).
 
 Le mode expert ouvre l'installateur Fedora complet, pour un partitionnement manuel.
 

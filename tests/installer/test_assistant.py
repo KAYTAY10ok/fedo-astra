@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import contextmanager
 from unittest import mock
 
 TOP = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -18,6 +19,7 @@ import detect  # noqa: E402
 import ksgen  # noqa: E402
 
 GIB = 1024 ** 3
+ESP = "c12a7328-f81f-11d2-ba4b-00a0c93ec93b"
 
 
 def choices(**changes):
@@ -36,6 +38,14 @@ def device(name, **kw):
          "fstype": None, "label": None, "ro": False, "rm": False, "tran": "sata", "pttype": "gpt"}
     d.update(kw)
     return d
+
+
+def part(name, **kw):
+    return device(name, **{"type": "part", "pttype": None, "size": 20 * GIB, **kw})
+
+
+def region(gib):
+    return {"start": 0, "end": gib * GIB - 1, "size": gib * GIB}
 
 
 class Storage(unittest.TestCase):
@@ -75,6 +85,12 @@ class Validation(unittest.TestCase):
     def test_plain_password_is_refused(self):
         self.refuse(user={"name": "alex", "gecos": "", "password_hash": "secret"})
 
+    def test_system_names_are_refused(self):
+        for name in ("video", "audio", "users", "mail", "games", "operator", "wireshark", "systemd-network"):
+            with self.assertRaises(ksgen.ChoiceError):
+                ksgen.check_username(name)
+        ksgen.check_username("alex")
+
     def test_weak_or_accented_passphrase(self):
         self.refuse(passphrase="short")
         self.refuse(passphrase="une phrase accentuée")
@@ -111,6 +127,18 @@ class Kickstart(unittest.TestCase):
         text = repr(ksgen.public_choices(choices()))
         self.assertNotIn("correct horse", text)
         self.assertNotIn("$y$", text)
+
+    def test_windows_on_another_disk(self):
+        kept = [{"systems": [], "loaders": ["Windows"]}]
+        c = choices(other_disks=kept)
+        self.assertIs(ksgen.public_choices(c)["dual_boot"], True)
+        self.assertIn("timezone Europe/Zurich\n", ksgen.render(c, []))
+        self.assertIs(ksgen.public_choices(choices())["dual_boot"], False)
+        self.assertIn("timezone Europe/Zurich --utc\n", ksgen.render(choices(), []))
+        # The erased Windows does not count, the one next to which Noctis is installed does.
+        disk = {"name": "sda", "systems": ["Windows"], "loaders": []}
+        self.assertIn(" --utc\n", ksgen.render(choices(disk=disk), []))
+        self.assertNotIn(" --utc\n", ksgen.render(choices(mode="free", disk=disk), []))
 
     def test_copr_filter_matches_the_installed_repository(self):
         with open(os.path.join(TOP, "installer/repos/noctis-hyprland.repo"), encoding="utf-8") as f:
@@ -154,12 +182,127 @@ class Detection(unittest.TestCase):
                     f.write(header + b"\0" * 64)
                 self.assertIs(detect.hibernation_state(d), expected)
 
-    def test_dual_boot_report(self):
-        part = {"path": "/dev/sda3", "role": None, "os": "Windows (BitLocker)", "bitlocker": True, "hibernated": False}
-        disk = {"partitions": [part], "free": [{"size": 10 * GIB}], "table": "gpt", "systems": ["Windows (BitLocker)"]}
+    def describe(self, disk, regions=(), contents=None):
+        """describe_disk() without mounting: contents maps a device name to a prepared directory."""
+        @contextmanager
+        def mounted(path, fstype):
+            yield (contents or {}).get(os.path.basename(path))
+        with mock.patch.object(detect, "mounted", mounted), \
+                mock.patch.object(detect, "free_regions", return_value=[dict(r) for r in regions]):
+            return detect.describe_disk(disk)
+
+    def report(self, disk, uefi=True):
+        with mock.patch.object(detect, "is_uefi", return_value=uefi):
+            return detect.dual_boot_report(disk)[:2]
+
+    def tree(self, *files):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        for name, text in files:
+            os.makedirs(os.path.dirname(os.path.join(root, name)), exist_ok=True)
+            with open(os.path.join(root, name), "w", encoding="utf-8") as f:
+                f.write(text)
+        return root
+
+    def test_bitlocker_hides_the_hibernation_state(self):
+        disk = self.describe(device("sda", children=[part("sda3", fstype="BitLocker")]), [region(10)])
+        self.assertEqual(self.report(disk), (["space"], ["bitlocker", "hibernation-unknown"]))
+
+    def test_unreadable_ntfs_is_reported(self):
+        disk = self.describe(device("sda", children=[part("sda3", fstype="ntfs")]), [region(60)])
+        self.assertEqual(self.report(disk), ([], ["hibernation-unknown"]))
+
+    def test_disk_formatted_without_partitions_is_not_empty(self):
+        for fstype, expected in (("ext4", "ext4"), ("crypto_LUKS", "chiffrées"), ("LVM2_member", "LVM"),
+                                 ("linux_raid_member", "RAID"), ("isw_raid_member", "RAID"), ("btrfs", "btrfs")):
+            for table in (None, "dos"):
+                disk = self.describe(device("sdb", pttype=table, fstype=fstype, label="PHOTOS"), [region(60)])
+                text = assistant.contents(disk)
+                self.assertIn(expected, text)
+                self.assertIn("PHOTOS", text)
+                self.assertNotIn("vide", text)
+                self.assertEqual(disk["free"], [])
+                self.assertEqual(self.report(disk)[0], ["no-table"])
+
+    def test_blank_disk(self):
+        disk = self.describe(device("sdb", pttype=None))
+        self.assertEqual(assistant.contents(disk), "vide")
+        self.assertEqual(self.report(disk)[0], ["no-table"])
+
+    def test_encrypted_partition_is_named(self):
+        disk = self.describe(device("sda", children=[part("sda2", fstype="crypto_LUKS")]))
+        self.assertIn("données chiffrées (LUKS) sur sda2", assistant.contents(disk))
+
+    def test_foreign_boot_loader_is_shown_before_erasing(self):
+        esp = self.tree(("EFI/Microsoft/Boot/bootmgfw.efi", ""), ("EFI/Boot/bootx64.efi", ""))
+        disk = self.describe(device("sda", children=[part("sda1", fstype="vfat", parttype=ESP)]), contents={"sda1": esp})
+        self.assertIn("démarrage de Windows", assistant.contents(disk))
+        app = assistant.Assistant(mock.Mock())
+        app.c.update(mode="erase", disk=disk)
         with mock.patch.object(detect, "is_uefi", return_value=True):
-            blockers, warnings, _ = detect.dual_boot_report(disk)
-        self.assertEqual((blockers, warnings), (["space"], ["bitlocker"]))
+            self.assertNotEqual(app.dual_boot(), "skip")
+        self.assertIn("Windows", app.ui.message.call_args[0][1])
+        disk["systems"] = ["Windows"]
+        self.assertNotIn("démarrage de", assistant.contents(disk))
+
+    def test_fedora_started_from_the_disk_but_installed_elsewhere(self):
+        esp = self.tree(("EFI/Microsoft/Boot/bootmgfw.efi", ""), ("EFI/fedora/shimx64.efi", ""))
+        disk = self.describe(device("sda", children=[part("sda1", fstype="vfat", parttype=ESP)]), contents={"sda1": esp})
+        self.assertEqual(assistant.lost_loaders(choices(mode="free", disk=disk)), ["Fedora"])
+        self.assertEqual(assistant.lost_loaders(choices(mode="erase", disk=disk)), ["Fedora", "Windows"])
+        app = assistant.Assistant(mock.Mock())
+        app.c.update(mode="free", disk=disk)
+        with mock.patch.object(detect, "is_uefi", return_value=False):
+            self.assertIn("Fedora", app.loader_notes()[0])
+        disk["systems"] = ["Fedora Linux 44"]
+        self.assertEqual(assistant.lost_loaders(choices(mode="free", disk=disk)), [])
+
+    def fedora(self, **root):
+        esp = self.tree(("EFI/fedora/shimx64.efi", ""))
+        linux = self.tree(("etc/os-release", 'PRETTY_NAME="Fedora Linux 44 (KDE)"\n'))
+        return self.describe(device("sda", children=[part("sda1", fstype="vfat", parttype=ESP), part("sda3", **root)]),
+                             [region(60)], {"sda1": esp, "sda3": linux})
+
+    def test_existing_fedora(self):
+        with mock.patch.object(detect, "MIN_ESP_FREE", 0):
+            self.assertEqual(self.report(self.fedora(fstype="ext4")), ([], ["fedora-loader"]))
+            self.assertEqual(self.report(self.fedora(fstype="crypto_LUKS")), (["fedora-encrypted"], []))
+            self.assertEqual(self.report(self.fedora(fstype="crypto_LUKS"), uefi=False)[0], [])
+
+    def test_nearly_full_efi_partition(self):
+        esp = self.tree(("EFI/Microsoft/Boot/bootmgfw.efi", ""))
+        for free, expected in ((8, ["esp-full"]), (50, [])):
+            with mock.patch.object(os, "statvfs", return_value=mock.Mock(f_bavail=free * 256, f_frsize=4096), create=True):
+                disk = self.describe(device("sda", children=[part("sda1", fstype="vfat", parttype=ESP)]), [region(60)],
+                                     {"sda1": esp})
+            self.assertEqual(self.report(disk)[0], expected)
+
+    def test_interrupted_installation_is_recognised(self):
+        uuids = ["11111111-2222-3333-4444-55555555555" + str(i) for i in range(3)]
+        boot = self.tree((".noctis-incomplete", "\n".join(uuids[1:]) + "\n"))
+        disk = self.describe(device("sda", children=[
+            part("sda1", fstype="BitLocker", partuuid=uuids[0]), part("sda2", fstype="ext4", partuuid=uuids[1]),
+            part("sda3", fstype="crypto_LUKS", partuuid=uuids[2])]), [region(1)], {"sda2": boot})
+        self.assertEqual(disk["leftovers"], ["sda2", "sda3"])
+        self.assertEqual(self.report(disk)[0], ["leftovers"])
+        self.assertNotIn("sda1", assistant.partition_list(disk))
+
+    def mbr(self, *types):
+        start = [2048 + i * 2 ** 20 for i in range(len(types))]
+        return device("sda", pttype="dos", size=100 * GIB, children=[
+            part(f"sda{i + 1}", partn=i + 1, parttype=t, start=s) for i, (t, s) in enumerate(zip(types, start))])
+
+    def test_full_mbr(self):
+        outside = {"start": 50 * GIB, "end": 100 * GIB - 1, "size": 50 * GIB}
+        for types, expected in ((["0x7"] * 4, ["mbr-full"]), (["0x7"] * 3, []), (["0x7", "0x5", "0x7"], ["mbr-full"]),
+                                (["0x7", "0x7", "0x7", "0xf"], []), (["0x7", "0x5"], [])):
+            disk = self.describe(self.mbr(*types), [outside])
+            self.assertEqual(self.report(disk, uefi=False)[0], expected, types)
+
+    def test_every_blocker_has_a_message(self):
+        with open(detect.__file__, encoding="utf-8") as f:
+            names = re.findall(r'blockers\.append\("([a-z-]+)"\)', f.read())
+        self.assertTrue(set(names) | {"no-table", "leftovers", "space"} <= set(assistant.BLOCKERS))
 
 
 class Assistant(unittest.TestCase):
@@ -171,10 +314,16 @@ class Assistant(unittest.TestCase):
         self.assertRegex(value, r"^\$y\$")
 
     def test_changed_disk_is_refused(self):
-        disk = {"name": "sda", "size": 1, "serial": "A", "model": "M", "partitions": []}
+        disk = {"name": "sda", "size": 1, "serial": "A", "model": "M", "partitions": [], "table": None, "whole": None}
         with mock.patch.object(detect, "disks", return_value=[dict(disk, serial="B")]):
             with self.assertRaises(ksgen.ChoiceError):
                 assistant.recheck_disk(choices(disk=disk))
+        changed = dict(disk, whole={"fstype": "ext4", "label": None})
+        with mock.patch.object(detect, "disks", return_value=[changed]):
+            with self.assertRaises(ksgen.ChoiceError):
+                assistant.recheck_disk(choices(disk=disk))
+        with mock.patch.object(detect, "disks", return_value=[dict(disk)]):
+            assistant.recheck_disk(choices(disk=disk))
 
 
 if __name__ == "__main__":

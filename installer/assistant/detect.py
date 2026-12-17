@@ -11,6 +11,15 @@ import tempfile
 from contextlib import contextmanager
 
 MIN_INSTALL_BYTES = 40 * 1024 ** 3
+# shim and GRUB need 8 MiB. Their scriptlets ignore a full partition, so it is checked beforehand.
+MIN_ESP_FREE = 20 * 1024 ** 2
+# Written in /boot by noctis.ks while a free space installation runs: PARTUUIDs of its partitions.
+INCOMPLETE_MARKER = ".noctis-incomplete"
+LOADERS = {
+    "microsoft": "Windows", "fedora": "Fedora", "ubuntu": "Ubuntu", "debian": "Debian", "opensuse": "openSUSE",
+    "arch": "Arch Linux", "manjaro": "Manjaro", "centos": "CentOS", "redhat": "Red Hat", "rocky": "Rocky Linux",
+    "almalinux": "AlmaLinux",
+}
 INSTALL_MEDIA_MOUNTS = ("/run/install/repo", "/run/install/isodir", "/run/initramfs/live")
 INSTALL_MEDIA_LABELS = ("NOCTIS-45", "NOCTIS_REPO", "NOCTIS-ANS")
 RO_OPTIONS = {
@@ -38,7 +47,7 @@ def human(size):
 def lsblk():
     rc, out = run("lsblk", "-J", "-b", "-o",
                   "NAME,KNAME,PATH,TYPE,SIZE,MODEL,SERIAL,WWN,TRAN,RM,RO,PTTYPE,FSTYPE,LABEL,"
-                  "PARTLABEL,PARTTYPE,UUID,MOUNTPOINTS,PKNAME")
+                  "PARTLABEL,PARTTYPE,PARTUUID,PARTN,START,UUID,MOUNTPOINTS,PKNAME")
     if rc:
         raise RuntimeError("lsblk failed: " + out)
     return json.loads(out)["blockdevices"]
@@ -117,12 +126,24 @@ def os_release(root):
     return None
 
 
+def incomplete_marker(root):
+    try:
+        with open(os.path.join(root, INCOMPLETE_MARKER), encoding="ascii", errors="replace") as f:
+            return re.findall(r"^[0-9a-fA-F-]{8,36}$", f.read(), re.M)
+    except OSError:
+        return []
+
+
 def inspect_partition(part):
-    """Describe one partition: {"role", "os", "bitlocker", "hibernated", "efi_dirs"}."""
+    """Describe one partition, or a disk formatted without a partition table.
+
+    "hibernated" is None when the state of a Windows volume cannot be read.
+    """
     fstype = (part.get("fstype") or "").lower()
     info = {"path": part["path"], "name": part["name"], "size": part["size"], "fstype": part.get("fstype"),
             "label": part.get("label") or part.get("partlabel"), "role": None, "os": None,
-            "bitlocker": fstype == "bitlocker", "hibernated": False, "efi_dirs": []}
+            "bitlocker": fstype == "bitlocker", "hibernated": False, "efi_dirs": [], "efi_free": None,
+            "partuuid": part.get("partuuid"), "incomplete": []}
     parttype = (part.get("parttype") or "").lower()
     if parttype == "c12a7328-f81f-11d2-ba4b-00a0c93ec93b" or parttype == "0xef":
         info["role"] = "esp"
@@ -132,6 +153,12 @@ def inspect_partition(part):
         info["role"] = "msr"
     elif fstype == "crypto_luks":
         info["role"] = "encrypted"
+    elif fstype == "lvm2_member":
+        info["role"] = "lvm"
+    elif fstype.endswith("raid_member"):
+        info["role"] = "raid"
+    if fstype in ("bitlocker", "ntfs") and info["role"] != "recovery":
+        info["hibernated"] = None
     if info["bitlocker"]:
         info["os"] = "Windows (BitLocker)"
     if fstype in RO_OPTIONS and info["role"] != "msr":
@@ -139,12 +166,15 @@ def inspect_partition(part):
             if root and info["role"] == "esp":
                 efi = ci_path(root, "EFI")
                 info["efi_dirs"] = sorted(os.listdir(efi)) if efi else []
+                st = os.statvfs(root)
+                info["efi_free"] = st.f_bavail * st.f_frsize
             elif root and fstype == "ntfs":
                 if ci_path(root, "Windows", "System32", "ntoskrnl.exe"):
                     info["os"] = "Windows"
                 info["hibernated"] = hibernation_state(root)
             elif root:
                 info["os"] = os_release(root)
+                info["incomplete"] = incomplete_marker(root)
     return info
 
 
@@ -165,18 +195,40 @@ def free_regions(path):
     return parse_free_regions(out) if rc == 0 else []
 
 
+def usable_regions(disk, parts, regions):
+    """Free regions where Anaconda can create its two partitions (an MBR has four primary slots)."""
+    if disk.get("pttype") != "dos":
+        return regions
+    primary = [p for p in parts if int(p.get("partn") or 0) in range(1, 5)]
+    extended = next((p for p in primary if p.get("parttype") in ("0x5", "0xf", "0x85")), None)
+    if len(primary) < (3 if extended else 4):
+        return regions
+    if not extended:
+        return []
+    start = int(extended["start"]) * 512
+    # lsblk gives an extended partition a size of two sectors: its end is the next primary or the end of the disk.
+    end = min([int(p["start"]) * 512 for p in primary if int(p["start"]) * 512 > start] or [disk["size"]])
+    return [r for r in regions if r["start"] >= start and r["end"] < end]
+
+
 def describe_disk(disk):
     parts = [p for p in walk(disk) if p["type"] == "part"]
     details = [inspect_partition(p) for p in parts]
+    # A file system, LUKS, LVM or RAID signature on the disk itself: it holds data without any partition.
+    whole = inspect_partition(disk) if disk.get("fstype") else None
+    regions = free_regions(disk["path"]) if disk.get("pttype") and not whole else []
+    free = usable_regions(disk, parts, regions)
+    created = {u.lower() for p in details for u in p["incomplete"]}
     return {
         "name": disk["name"], "path": disk["path"], "size": disk["size"],
         "model": (disk.get("model") or "disque sans nom").strip(),
         "serial": (disk.get("serial") or disk.get("wwn") or "").strip(),
         "transport": disk.get("tran") or "", "removable": bool(disk.get("rm")) or disk.get("tran") == "usb",
         "table": disk.get("pttype"), "partitions": details,
-        "free": free_regions(disk["path"]) if disk.get("pttype") else
-                [{"start": 0, "end": disk["size"], "size": disk["size"]}],
-        "systems": [p["os"] for p in details if p["os"]],
+        "whole": whole, "free": free, "mbr_full": bool(regions) and not free,
+        "systems": [p["os"] for p in details + ([whole] if whole else []) if p["os"]],
+        "loaders": sorted({LOADERS[d.lower()] for p in details for d in p["efi_dirs"] if d.lower() in LOADERS}),
+        "leftovers": [p["name"] for p in details if (p["partuuid"] or "").lower() in created],
         "too_small": disk["size"] < MIN_INSTALL_BYTES,
     }
 
@@ -209,14 +261,35 @@ def secure_boot(folder="/sys/firmware/efi/efivars"):
         return None
 
 
+def orphan_loaders(disk):
+    """Systems started from this disk but not found on it: they may be installed on another one."""
+    return [name for name in disk["loaders"] if not any(name.lower() in s.lower() for s in disk["systems"])]
+
+
 def dual_boot_report(disk):
     """What the user must know before installing next to the systems of this disk."""
     blockers, warnings = [], []
     parts = disk["partitions"]
     largest = disk["free"][0]["size"] if disk["free"] else 0
-    if largest < MIN_INSTALL_BYTES:
-        blockers.append("space")
-    if is_uefi() and disk["table"] not in ("gpt", None):
+    if disk["whole"] or not disk["table"]:
+        return ["no-table"], [], 0
+    if disk["mbr_full"]:
+        blockers.append("mbr-full")
+    elif largest < MIN_INSTALL_BYTES:
+        blockers.append("leftovers" if disk["leftovers"] else "space")
+    if is_uefi() and any(p["efi_free"] is not None and p["efi_free"] < MIN_ESP_FREE for p in parts):
+        blockers.append("esp-full")
+    if is_uefi() and "Fedora" in disk["loaders"]:
+        # Anaconda reuses the EFI partition and replaces EFI/fedora. Without a readable root, the previous
+        # Fedora would have no boot entry left at all.
+        others = [p for p in parts if p["name"] not in disk["leftovers"]]
+        if any("Fedora" in (p["os"] or "") for p in others):
+            warnings.append("fedora-loader")
+        elif any(p["role"] == "encrypted" for p in others):
+            blockers.append("fedora-encrypted")
+        elif any(p["role"] in ("lvm", "raid") for p in others):
+            warnings.append("fedora-loader")
+    if is_uefi() and disk["table"] != "gpt":
         blockers.append("mbr-uefi")
     if not is_uefi() and disk["table"] == "gpt" and any("Windows" in s for s in disk["systems"]):
         blockers.append("bios-gpt")

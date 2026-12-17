@@ -1,0 +1,3 @@
+#!/bin/sh
+# Test double: SELinux mode as getenforce prints it (NOCTIS_STUB_SELINUX, default Enforcing).
+echo "${NOCTIS_STUB_SELINUX:-Enforcing}"

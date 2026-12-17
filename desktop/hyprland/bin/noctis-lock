@@ -1,0 +1,4 @@
+#!/bin/bash
+# Locks the session, unless this account already did. The hyprlock of another account covers
+# another session: pidof would find it and leave this one open.
+pgrep -u "$UID" -x hyprlock >/dev/null || exec hyprlock

@@ -59,7 +59,7 @@ def changed_files(files):
 def points():
     """Rollback points, newest first."""
     found = []
-    for directory in sorted(paths.rollback().glob("*/meta.json"), reverse=True):
+    for directory in sorted(paths.rollback().glob("[!.]*/meta.json"), key=lambda item: util.stamp_key(item.parent.name), reverse=True):
         meta = util.read_json(directory, {})
         found.append({"id": directory.parent.name, "date": meta.get("date", ""), "reason": meta.get("reason", ""),
                       "profile": meta.get("profile")})
@@ -73,7 +73,7 @@ def _repeats(reason):
     if last is None or last["reason"] != reason or last["profile"] != state.current_profile():
         return False
     try:
-        return time.time() - time.mktime(time.strptime(last["date"], "%Y-%m-%dT%H:%M:%S")) < 600
+        return 0 <= time.time() - time.mktime(time.strptime(last["date"], "%Y-%m-%dT%H:%M:%S")) < 600
     except ValueError:
         return False
 
@@ -82,22 +82,24 @@ def record(reason, merge=False):
     """Copy the current generation and state aside. Returns the id, or None on the very first run."""
     if not paths.generated().is_dir() or not state.path().is_file() or merge and _repeats(reason):
         return None
-    stamp = base = time.strftime("%Y%m%d-%H%M%S")
-    serial = 1
-    while (paths.rollback() / stamp).exists():
-        serial += 1
-        stamp = f"{base}-{serial}"
+    # Left by a command that was killed: the caller holds the lock, so nobody is writing them.
+    for old in paths.rollback().glob(".*.partial"):
+        shutil.rmtree(old, ignore_errors=True)
+    stamp = util.next_stamp(item.name for item in paths.rollback().glob("[!.]*"))
     partial = paths.rollback() / f".{stamp}.partial"
-    shutil.rmtree(partial, ignore_errors=True)
-    partial.mkdir(parents=True)
-    for name in MANAGED:
-        if (paths.generated() / name).is_dir():
-            shutil.copytree(paths.generated() / name, partial / "generated" / name, symlinks=True)
-    shutil.copyfile(state.path(), partial / "state.json")
-    util.write_json(partial / "meta.json", {"date": time.strftime("%Y-%m-%dT%H:%M:%S"), "reason": reason,
-                                            "profile": state.current_profile()})
-    partial.rename(paths.rollback() / stamp)
-    for old in sorted(item for item in paths.rollback().iterdir() if not item.name.startswith("."))[:-KEEP]:
+    try:
+        partial.mkdir(parents=True)
+        for name in MANAGED:
+            if (paths.generated() / name).is_dir():
+                shutil.copytree(paths.generated() / name, partial / "generated" / name, symlinks=True)
+        shutil.copyfile(state.path(), partial / "state.json")
+        util.write_json(partial / "meta.json", {"date": time.strftime("%Y-%m-%dT%H:%M:%S"), "reason": reason,
+                                                "profile": state.current_profile()})
+        partial.rename(paths.rollback() / stamp)
+    except BaseException:
+        shutil.rmtree(partial, ignore_errors=True)
+        raise
+    for old in sorted(paths.rollback().glob("[!.]*"), key=lambda item: util.stamp_key(item.name))[:-KEEP]:
         shutil.rmtree(old, ignore_errors=True)
     return stamp
 
@@ -133,6 +135,25 @@ def _restore_profile(document, recorded):
     util.write_json(paths.profiles_user() / f"{identifier}.json", recorded)
 
 
+def _contents(files):
+    """{path: bytes, or None for an absent file}, to undo an activation that the compositor refuses."""
+    found = {}
+    for file in files:
+        try:
+            found[file] = file.read_bytes()
+        except FileNotFoundError:
+            found[file] = None
+    return found
+
+
+def _put_back(contents):
+    for file, data in contents.items():
+        if data is None:
+            file.unlink(missing_ok=True)
+        else:
+            util.write_atomic(file, data)
+
+
 def _tell(changed, scheme):
     """Make running programs follow the files that changed."""
     reloaded = {}
@@ -156,6 +177,7 @@ def activate(document, reason, keep_point=True, merge=False):
             raise NoctisError(f"Configuration refusée par Hyprland, rien n'a été modifié : {errors[0]}", errors=errors)
     before = hypr.config_errors() if hypr.running() else []
     point = record(reason, merge) if keep_point and (changed or document != state.load()) else None
+    previous = _contents([*(paths.generated() / name for name in changed), state.path()])
     # state.json last among the files: the shell starts its transition when it changes.
     for name in sorted(changed, key=lambda item: item == "shell/state.json"):
         util.write_atomic(paths.generated() / name, changed[name])
@@ -167,8 +189,14 @@ def activate(document, reason, keep_point=True, merge=False):
         own = [entry for entry in fresh if hypr.from_user_file(entry)]
         warnings = warnings + [f"Erreur dans votre fichier user.lua (noctis config validate) : {entry.splitlines()[0]}" for entry in own[:1]]
         fresh = [entry for entry in fresh if entry not in own]
-        if fresh and point:
-            restore(point, tell=True)
+        if fresh and any(previous[paths.generated() / name] is None for name in changed):
+            # First generation, or files removed by a reset: nothing complete to return to.
+            warnings = warnings + [f"Hyprland a signalé une erreur : {fresh[0]}"]
+        elif fresh:
+            _put_back(previous)
+            _tell(changed, theme.current()["scheme"])
+            if point:
+                shutil.rmtree(paths.rollback() / point, ignore_errors=True)
             raise NoctisError(f"Hyprland a signalé une erreur, l'état précédent est revenu : {fresh[0]}", errors=fresh)
     return {"profile": profile, "changed": sorted(changed), "verified": verified, "rollback": point,
             "warnings": warnings, "reloaded": reloaded}

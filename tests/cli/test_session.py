@@ -5,12 +5,13 @@ import json
 import os
 import tarfile
 import unittest
+import warnings
 from unittest import mock
 
 from support import GIF, MP4, PNG, REPOSITORY, Case
 
 from noctis import backup, hypr, media, paths, session, state, util, wallpaper, wallpaperd
-from noctis.errors import NoctisError
+from noctis.errors import BusyError, NoctisError
 
 
 class Boot(Case):
@@ -255,6 +256,75 @@ class Covered(unittest.TestCase):
     def test_special_workspace(self):
         self.assertEqual(self.reasons(self.window(workspace={"id": -98}), screen={"specialWorkspace": {"id": -98}}), ["covered"])
 
+    def test_screens_turning_off_are_looked_for(self):
+        # Hyprland 0.57 posts no event when a screen turns off or on.
+        self.assertNotIn(b"dpms", wallpaperd.EVENTS)
+        video = {"type": "video", "paused": []}
+        self.assertEqual(wallpaperd.look_after({"DP-1": video, "DP-2": {"type": "image", "paused": []}}), wallpaperd.LOOK_PLAYING)
+        self.assertEqual(wallpaperd.look_after({"DP-1": dict(video, paused=["battery", "dpms"])}), wallpaperd.LOOK_DARK)
+        self.assertIsNone(wallpaperd.look_after({"DP-1": dict(video, paused=["covered"])}))
+        self.assertIsNone(wallpaperd.look_after({"DP-1": {"type": "image", "paused": []}}))
+
+
+class Players(Case):
+    """Animated wallpapers with stand-ins for the painter and mpvpaper."""
+
+    def setUp(self):
+        super().setUp()
+        self.borrow("sleep")
+        # Players outlive the Popen objects on purpose, as they do for real.
+        self.enterContext(warnings.catch_warnings())
+        warnings.simplefilter("ignore", ResourceWarning)
+        self.program("awww", 'case "$*" in *DP-2*) echo "DP-2 refusé" >&2; exit 1;; esac')
+        self.program("awww-daemon", "")
+        self.program("mpvpaper", "trap 'kill $!; exit' TERM\nsleep 30 &\nwait")
+        self.screens = [{"name": "DP-1"}, {"name": "DP-2"}]
+        for patcher in (mock.patch.object(hypr, "running", return_value=True), mock.patch.object(media, "still", return_value=self.wallpaper),
+                        mock.patch.object(wallpaper, "monitors", side_effect=lambda: self.screens)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.addCleanup(self.stop_players)
+
+    def stop_players(self):
+        for entry in wallpaper.shown()["outputs"].values():
+            wallpaper._stop(entry)
+
+    def choose(self, name, data):
+        file = self.config / "wallpapers" / name
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_bytes(data)
+        document = state.load()
+        wallpaper.choose(document, "x", file)
+        return document
+
+    def test_a_failing_screen_does_not_lose_the_player_of_another(self):
+        document, profile = self.choose("film.mp4", MP4), {"id": "x", "wallpaper": {"fps_limit": 24}}
+        for _ in range(2):
+            with self.assertRaisesRegex(NoctisError, "DP-2"):
+                wallpaper.show(profile, document)
+            outputs = wallpaper.shown()["outputs"]
+            self.assertEqual(list(outputs), ["DP-1"])
+            self.assertTrue(wallpaper._alive(outputs["DP-1"]))
+            self.assertEqual(len(util.processes("mpvpaper")), 1)
+
+    def test_animated_pictures_follow_the_frame_rate_limit(self):
+        self.screens = self.screens[:1]
+        document = self.choose("neige.gif", GIF)
+        for fps in (10, 20):
+            wallpaper.show({"id": "x", "wallpaper": {"fps_limit": fps}}, document)
+        self.assertEqual([("vf=fps=10" in line, "vf=fps=20" in line) for line in self.calls("mpvpaper")], [(True, False), (False, True)])
+        entry = wallpaper.shown()["outputs"]["DP-1"]
+        self.assertEqual((entry["type"], entry["fps"], wallpaper._alive(entry)), ("gif", 20, True))
+        self.assertEqual(len(util.processes("mpvpaper")), 1)
+
+    def test_the_daemon_tries_again_when_the_lock_is_busy(self):
+        self.choose("film.mp4", MP4)
+        util.write_json(wallpaper._record(), {"outputs": {"DP-1": {"type": "video", "path": "x", "paused": []}}, "paused": False})
+        daemon = wallpaperd.Daemon()
+        with mock.patch.object(hypr, "query", return_value=[]), mock.patch.object(util, "lock", side_effect=BusyError("occupé")):
+            self.assertFalse(daemon.watch())
+            self.assertFalse(daemon.show())
+
 
 class Media(Case):
     def test_detection_by_content(self):
@@ -318,6 +388,13 @@ class Archives(Case):
         point = self.ask("backup", "list")["configs"][0]
         self.assertEqual(point["kind"], "point")
         self.assertEqual(self.ask("backup", "restore-config", point["id"])["profile"], "mono")
+
+    def test_links_leading_nowhere_are_named_not_fatal(self):
+        (self.home / ".config/hypr/old.conf").symlink_to("/nowhere/x")
+        answer = self.ask("backup", "config")
+        self.assertIn("old.conf", " ".join(answer["warnings"]))
+        self.assertIn("old.conf", " ".join(self.ask("backup", "restore-config", answer["id"])["warnings"]))
+        self.assertEqual((self.home / ".config/hypr/user.lua").read_text(), "mine")
 
     def test_hostile_archives_are_refused(self):
         def member(name, kind=tarfile.REGTYPE, link=""):

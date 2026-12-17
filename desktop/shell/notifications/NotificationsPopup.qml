@@ -10,7 +10,7 @@ PopupSurface {
     name: "notifications"
     cardWidth: 390
     cardHeight: Math.max(240, Math.min(maxCardHeight, header.height + 12 + list.contentHeight + padding * 2))
-    Component.onCompleted: Notifs.popups = []
+    Component.onCompleted: Notifs.clearPopups()
     Component.onDestruction: Notifs.markRead()
 
     PanelTitle {

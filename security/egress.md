@@ -11,7 +11,7 @@ de celle de firewalld, sans y toucher.
 | HTTPS, HTTP/3 | TCP 443, UDP 443 |
 | Heure (NTP, NTS) | UDP 123, TCP 4460 |
 | VPN courants | UDP 500, 1194, 4500, 51820 ; TCP 1194 ; ESP |
-| Serveurs de vos VPN | le port configuré dans NetworkManager |
+| Serveurs de vos VPN | le port configuré dans NetworkManager à l'activation du niveau |
 | Adresse du réseau | DHCP, découverte des voisins IPv6 |
 
 Le reste est refusé aussitôt : HTTP simple, courrier (IMAP, SMTP), SSH, partages de fichiers, imprimantes, ping.
@@ -21,7 +21,10 @@ Le reste est refusé aussitôt : HTTP simple, courrier (IMAP, SMTP), SSH, partag
 
 ## Verrouillage
 
-Rien ne sort, sauf DHCP et vos règles. Sans règle DNS, aucun nom ne se résout.
+Rien ne sort, sauf DHCP et vos règles. Sans règle DNS, aucun nom ne se résout. Avec `LOCKDOWN_ALLOW_VPN`, seules les
+adresses des serveurs VPN configurés à l'activation sont joignables, et le nom de ces serveurs reste connu.
+
+Un VPN ajouté ensuite attend un retour en Quotidien (mot de passe), puis une nouvelle activation du niveau.
 
 ## Ajouter une exception
 

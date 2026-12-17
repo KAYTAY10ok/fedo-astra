@@ -1,9 +1,18 @@
 #!/usr/bin/bash
 # Called by the libdnf5 "actions" plugin (50-noctis-snapshot.actions).
+#   dnf-snapshot guard        refuse the transaction while a restored snapshot waits for the reboot
 #   dnf-snapshot pre PID      create a "pre" snapshot and hand its number back to the plugin
 #   dnf-snapshot post NUMBER  create the matching "post" snapshot
 # Standard output belongs to the plugin protocol: anything else goes to the journal.
 set -u
+
+if [[ "${1-}" == guard ]]; then
+    # Same test as restore_pending() of the helper.
+    if [[ "$(findmnt --noheadings --raw --output FSROOT --target /)" == *.noctis-before-* ]]; then
+        echo "error=Une restauration attend le redémarrage de l'ordinateur : redémarrez d'abord."
+    fi
+    exit 0
+fi
 
 config=root
 [[ -f /etc/snapper/configs/$config ]] || exit 0
@@ -37,7 +46,7 @@ post)
     echo "tmp.noctis_snapshot"
     ;;
 *)
-    echo "usage: dnf-snapshot pre PID | post NUMBER" >&2
+    echo "usage: dnf-snapshot guard | pre PID | post NUMBER" >&2
     exit 2
     ;;
 esac

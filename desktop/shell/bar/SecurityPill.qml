@@ -11,7 +11,7 @@ BarPill {
 
     BarIcon {
         icon: Security.icon
-        label: Security.cut ? "Réseau coupé" : Security.level === "lockdown" ? "Verrouillé" : Security.level === "secure-network" ? "Sécurisé" : screen && screen.width >= 1600 ? "Quotidien" : ""
+        label: Security.cut ? "Réseau coupé" : Security.degraded.length > 0 ? "Incomplet" : Security.level === "lockdown" ? "Verrouillé" : Security.level === "secure-network" ? "Sécurisé" : screen && screen.width >= 1600 ? "Quotidien" : ""
         tip: "Sécurité : " + Security.levelName + (Security.vpn.active ? " · VPN " + Security.vpn.name : "") + (Security.alerts.length > 0 ? " · " + Security.alerts.length + " alerte(s)" : "")
         popup: "security"
         tint: Security.cut || Security.alarming ? Theme.danger : Theme.fg

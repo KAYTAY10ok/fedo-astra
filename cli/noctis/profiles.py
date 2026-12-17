@@ -293,11 +293,16 @@ def import_file(source, allow_autostart=False, force=False, identifier=None):
     if picture and not paths.asset(picture).is_file():
         del document["wallpaper"]["path"]
         warnings.append("Fond d'écran absent de cette machine : celui par défaut sera utilisé.")
+    file = paths.profiles_user() / f"{document['id']}.json"
+    replaced = file.read_bytes() if file.is_file() else None
     _write_user(document)
     try:
         resolve(document["id"])
     except NoctisError:
-        (paths.profiles_user() / f"{document['id']}.json").unlink(missing_ok=True)
+        if replaced is None:
+            file.unlink(missing_ok=True)
+        else:
+            util.write_atomic(file, replaced)
         raise
     return document, dropped, warnings
 

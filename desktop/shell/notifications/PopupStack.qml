@@ -114,11 +114,21 @@ PanelWindow {
                 width: stack.width
                 popup: true
                 entry: modelData
+                // A replaced notification is shown for its full time again.
+                onEntryChanged: {
+                    if (expiry.running)
+                        expiry.restart();
+                }
 
+                // expireTimeout is in milliseconds: -1 leaves the choice to us, 0 means never.
                 // Critical notifications stay until they are dismissed, as the specification asks.
                 Timer {
-                    interval: card.entry.live && card.entry.live.expireTimeout > 0 ? card.entry.live.expireTimeout * 1000 : Prefs.get("notificationSeconds") * 1000
-                    running: !card.entry.critical && !card.hovered
+                    id: expiry
+
+                    readonly property real asked: card.entry.live ? card.entry.live.expireTimeout : -1
+
+                    interval: asked > 0 ? asked : Prefs.get("notificationSeconds") * 1000
+                    running: !card.entry.critical && asked !== 0 && !card.hovered
                     onTriggered: Notifs.hidePopup(card.entry.key)
                 }
             }

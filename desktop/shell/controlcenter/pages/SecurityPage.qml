@@ -82,8 +82,8 @@ Page {
             title: "SELinux"
 
             Txt {
-                color: Security.state.selinux === "enforcing" ? Theme.ok : Security.known ? Theme.danger : Theme.fgDim
-                text: Security.state.selinux === "enforcing" ? "Actif (enforcing)" : ({ permissive: "Permissif : rien n'est bloqué", disabled: "Désactivé" })[Security.state.selinux] || "Inconnu"
+                color: Security.selinux === "enforcing" ? Theme.ok : Security.known ? Theme.danger : Theme.fgDim
+                text: Security.selinux === "enforcing" ? "Actif (enforcing)" : ({ permissive: "Permissif : rien n'est bloqué", disabled: "Désactivé" })[Security.selinux] || "Inconnu"
             }
         }
 
@@ -124,6 +124,22 @@ Page {
             Txt {
                 color: Theme.fgDim
                 text: ({ on: "Actif", off: "Inactif", running: "Actif", active: "Actif" })[Security.state.usbguard] || Security.state.usbguard || "Inconnu"
+            }
+        }
+
+        // Firewall, VPN and USB lines come from the helper report, rewritten on network and Noctis events only.
+        SettingRow {
+            id: report
+
+            readonly property real stamp: Security.state.updated ? new Date(Security.state.updated).getTime() : NaN
+
+            icon: "history"
+            title: "Rapport du service de sécurité"
+            detail: "Réécrit à chaque changement de réseau ou de niveau."
+
+            Txt {
+                color: Theme.fgDim
+                text: isNaN(report.stamp) ? "Date inconnue" : Clock.ago(report.stamp)
             }
         }
     }

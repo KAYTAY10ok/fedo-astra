@@ -24,7 +24,8 @@ hl.on("hyprland.start", function()
     end
   end
 
-  hl.exec_cmd("pidof -q hypridle || exec hypridle")
+  -- -u: the hypridle of another account does not watch this session.
+  hl.exec_cmd('pgrep -u "$(id -u)" -x hypridle >/dev/null || exec hypridle')
   -- cliphist skips entries that password managers flag as sensitive.
   hl.exec_cmd("wl-paste --type text --watch cliphist store")
   hl.exec_cmd("wl-paste --type image --watch cliphist store")
