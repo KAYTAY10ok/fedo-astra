@@ -95,12 +95,12 @@ def validate(choices):
     if choices["graphics"] not in GRAPHICS or choices["security"] not in SECURITY \
             or choices["boot_mode"] not in BOOT_MODES:
         raise ChoiceError("profil inconnu")
+    if not re.fullmatch(r"[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*", choices["timezone"]):
+        raise ChoiceError("fuseau horaire invalide")
     if choices["mode"] == "expert":
         return
     if not re.fullmatch(r"[a-z0-9]+", choices["disk"]["name"]):
         raise ChoiceError("nom de disque invalide")
-    if not re.fullmatch(r"[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*", choices["timezone"]):
-        raise ChoiceError("fuseau horaire invalide")
     check_username(choices["user"]["name"])
     check_hostname(choices["hostname"])
     if not re.match(r"\$(y|6)\$", choices["user"]["password_hash"]):
@@ -170,12 +170,12 @@ def render(choices, package_lists):
         "firewall --enabled",
         "firstboot --disable",
         "rootpw --lock",
+        f"timezone {choices['timezone']} --utc",
     ]
     lines += source_commands(choices)
     if choices["mode"] != "expert":
         user = choices["user"]
         lines += [
-            f"timezone {choices['timezone']} --utc",
             f"network --hostname={choices['hostname']}",
             "user --name={} --gecos={} --groups=wheel --password={} --iscrypted".format(
                 user["name"], shlex.quote(user["gecos"]), shlex.quote(user["password_hash"])),
@@ -191,6 +191,6 @@ def public_choices(choices):
     return {
         "mode": choices["mode"], "graphics_profile": choices["graphics"], "security_profile": choices["security"],
         "boot_mode": choices["boot_mode"], "bundles": choices["bundles"], "source": choices["source"],
-        "dual_boot": choices["mode"] == "free", "user": choices.get("user", {}).get("name"),
+        "dual_boot": choices["mode"] != "erase", "user": choices.get("user", {}).get("name"),
         "lang": choices["lang"], "keyboard": choices["keyboard"],
     }

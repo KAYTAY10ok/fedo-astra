@@ -36,3 +36,9 @@ AnacondaSpokeWindow #nav-box {
 
 progressbar trough { background-color: #242428; border: none; min-height: 4px; }
 progressbar progress { background-color: #f2f2f2; background-image: none; border: none; min-height: 4px; }
+
+/* The symbolic icons keep a dark colour of their own, which disappears on this background. */
+AnacondaSpokeSelector image,
+AnacondaSpokeSelector:disabled image { color: #d0d0d4; }
+AnacondaLayoutIndicator { background-color: #242428; color: #f2f2f2; }
+#subscriptions_listbox_row { background-color: #1b1b1e; border-color: @noctis_line; }
