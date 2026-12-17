@@ -36,6 +36,9 @@ for unit in sshd.service sshd.socket NetworkManager-wait-online.service dnf5-mak
 done
 systemctl mask sshd.service >/dev/null 2>&1
 systemctl set-default multi-user.target >/dev/null 2>&1
+systemctl enable getty@tty1.service >/dev/null 2>&1
+# The disposable machines have no serial port.
+systemctl mask serial-getty@ttyS0.service >/dev/null 2>&1
 rm -f /etc/ssh/ssh_host_*
 touch /etc/cloud/cloud-init.disabled
 

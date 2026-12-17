@@ -15,7 +15,7 @@ import sys
 import tarfile
 
 TOP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SKIP_NAMES = {"__pycache__", ".gitkeep", "references", "rootfs"}
+SKIP_NAMES = {"__pycache__", ".gitkeep", "references", "rootfs", "check_modules.py", "generator"}
 SKIP_SUFFIXES = (".pyc", ".swp", "~")
 
 
@@ -47,7 +47,7 @@ def collect():
             dirs[:] = sorted(d for d in dirs if d not in SKIP_NAMES)
             for name in sorted(names):
                 path = os.path.join(folder, name)
-                if name in SKIP_NAMES or name.endswith(SKIP_SUFFIXES) or path not in allowed:
+                if name in SKIP_NAMES or path == os.path.join(TOP, "wallpapers/build.py") or name.endswith(SKIP_SUFFIXES) or path not in allowed:
                     continue
                 dest = os.path.normpath(os.path.join(target, os.path.relpath(path, base)))
                 if dest in files:

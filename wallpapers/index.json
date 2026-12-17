@@ -1,0 +1,14 @@
+[
+  {"file": "noctis-nightfall.png", "title": "Tombée de la nuit", "type": "image", "scheme": "dark", "tags": ["montagnes", "brume", "lune"], "license": "CC-BY-SA-4.0"},
+  {"file": "noctis-ridges.png", "title": "Crêtes", "type": "image", "scheme": "dark", "tags": ["montagnes", "brume"], "license": "CC-BY-SA-4.0"},
+  {"file": "noctis-dawn.png", "title": "Aube", "type": "image", "scheme": "light", "tags": ["montagnes", "brume", "clair"], "license": "CC-BY-SA-4.0"},
+  {"file": "noctis-graphite.png", "title": "Graphite", "type": "image", "scheme": "dark", "tags": ["abstrait", "métal"], "license": "CC-BY-SA-4.0"},
+  {"file": "noctis-skyline.png", "title": "Ville sous la pluie", "type": "image", "scheme": "dark", "tags": ["ville", "pluie", "reflets"], "license": "CC-BY-SA-4.0"},
+  {"file": "noctis-contours.png", "title": "Courbes de niveau", "type": "image", "scheme": "dark", "tags": ["abstrait", "carte", "lignes"], "license": "CC-BY-SA-4.0"},
+  {"file": "noctis-tide.png", "title": "Marée", "type": "image", "scheme": "dark", "tags": ["mer", "lune", "reflets"], "license": "CC-BY-SA-4.0"},
+  {"file": "noctis-orbit.png", "title": "Orbite", "type": "image", "scheme": "dark", "tags": ["espace", "globe", "lignes"], "license": "CC-BY-SA-4.0"},
+  {"file": "noctis-starfield.png", "title": "Voie lactée", "type": "image", "scheme": "dark", "tags": ["espace", "étoiles"], "license": "CC-BY-SA-4.0"},
+  {"file": "noctis-mist.webm", "title": "Brume en mouvement", "type": "video", "scheme": "dark", "tags": ["montagnes", "brume", "lune", "animé"], "license": "CC-BY-SA-4.0"},
+  {"file": "noctis-orbit.webm", "title": "Orbite en mouvement", "type": "video", "scheme": "dark", "tags": ["espace", "globe", "lignes", "animé"], "license": "CC-BY-SA-4.0"},
+  {"file": "noctis-snow.gif", "title": "Neige en pixels", "type": "gif", "scheme": "dark", "tags": ["montagnes", "neige", "pixel art", "animé"], "license": "CC-BY-SA-4.0"}
+]

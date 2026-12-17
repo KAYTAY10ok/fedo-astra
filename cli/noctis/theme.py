@@ -16,8 +16,8 @@ MONO = {
               "fg": "#17171a", "fg_dim": "#4c4c54", "muted": "#7c7c85", "border": "#c6c6cd",
               "accent": "#2b2b30", "danger": "#b3261e", "warning": "#8a5d00", "ok": "#2c6e37"},
 }
-# Accent written by the built-in dark profiles: it means "no particular accent" in a light scheme.
-NEUTRAL_ACCENT = "#d8d8d8"
+# Accents written by the built-in dark profiles: they mean "no particular accent" in a light scheme.
+NEUTRAL_ACCENTS = ("#d8d8d8", "#e6e6e6")
 ORDER = ("scheme", "source", "bg", "bg_alt", "surface", "surface_alt", "fg", "fg_dim", "muted", "border", "accent",
          "accent_fg", "danger", "warning", "ok", "font_ui", "font_mono", "radius")
 
@@ -51,7 +51,7 @@ def finish(tokens, scheme, source, radius=8):
 
 def mono(scheme, accent=None, radius=8):
     tokens = dict(MONO[scheme])
-    if accent and not (scheme == "light" and accent.lower() == NEUTRAL_ACCENT):
+    if accent and not (scheme == "light" and accent.lower() in NEUTRAL_ACCENTS):
         tokens["accent"] = accent.lower()
     return finish(tokens, scheme, "mono", radius)
 

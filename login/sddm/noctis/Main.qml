@@ -60,6 +60,7 @@ Item {
         notice = ""
         noticeIsError = false
         phase = "checking"
+        passwordField.revealed = false
         sddm.login(userName, passwordField.text, sessionMenu.currentIndex)
     }
 

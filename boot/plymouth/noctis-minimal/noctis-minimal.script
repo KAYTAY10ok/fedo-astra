@@ -1,6 +1,6 @@
 # Noctis Minimal, Plymouth "script" theme for the performance boot mode.
 #
-# The logo is drawn once and nothing is animated: there is no refresh function. Text only
+# The logo is drawn once and nothing is animated. Text only
 # appears when it matters: passphrase, questions, system messages, offline updates, shutdown.
 
 mode = Plymouth.GetMode();
@@ -54,6 +54,7 @@ attempts = 0;
 last_prompt = "";
 message_text = "";
 percent = -1;
+caps_shown = 0;
 
 # --- layout, again whenever the native driver replaces the firmware framebuffer -------------------
 
@@ -124,11 +125,20 @@ fun HideMessage(text) {
 fun DrawHint() {
   text = "";
   if (attempts > 1) text = "Saisie incorrecte, veuillez réessayer.";
-  if (Plymouth.GetCapslockState()) text = "Verrouillage des majuscules activé";
+  if (caps_shown) text = "Verrouillage des majuscules activé";
   hint.SetOpacity(0);
   if (text == "" || !prompting) return;
   ShowCentered(hint, Label(text, 0.85, 12), field_y + field_height + 18 * unit_px);
   hint.SetOpacity(1);
+}
+
+# Plymouth sends no event for the Caps Lock key.
+fun WatchCapsLock() {
+  if (!prompting) return;
+  caps = Plymouth.GetCapslockState();
+  if (caps == caps_shown) return;
+  global.caps_shown = caps;
+  DrawHint();
 }
 
 fun PromptVisible(visible) {
@@ -150,6 +160,7 @@ fun OpenPrompt(text, is_secret) {
     else global.attempts = 1;
     global.last_prompt = text;
     global.prompting = 1;
+    global.caps_shown = Plymouth.GetCapslockState();
     DrawHeadline();
   }
   title = "Saisie requise";
@@ -211,6 +222,9 @@ Layout();
 PromptVisible(0);
 DrawHeadline();
 
+# 50 times per second by default, more than a still picture needs.
+Plymouth.SetRefreshRate(20);
+Plymouth.SetRefreshFunction(WatchCapsLock);
 Plymouth.SetSystemUpdateFunction(SystemUpdate);
 Plymouth.SetDisplayMessageFunction(DrawMessage);
 Plymouth.SetHideMessageFunction(HideMessage);

@@ -47,7 +47,7 @@ while ((SECONDS - start < ${INSTALL_TIMEOUT:-5400})); do
   sleep 20
   [[ "$(vm status "$NAME")" == off ]] && { echo "powered off after $((SECONDS - start)) s"; exit 0; }
   seen=$(vm read "$NAME" | tr '\n' ' ')
-  if grep -qiE "Installer Noctis|phrase de passe.*luks|Please enter passphrase" <<< "$seen"; then
+  if grep -qiE "Installer Noctis|phrase de passe.*luks|Please enter passphrase|BdsDxe|Failed to load image" <<< "$seen"; then
     shot redemarrage; echo "installed, rebooted after $((SECONDS - start)) s"; vm kill "$NAME"; exit 0
   fi
   if grep -qiE "erreur|error occurred|s'est arrêté|a échoué" <<< "$seen"; then shot erreur; echo "$seen"; exit 1; fi

@@ -70,7 +70,12 @@ def have(program):
 
 
 def run(command, timeout=30, stdin=None, env=None, cwd=None):
-    """Run a program and capture its output. Never raises: a missing program is exit code 127."""
+    """Run a program and capture its output. Never raises: a missing program is exit code 127.
+
+    The output is meant to be parsed, so programs answer in English whatever the language of the session.
+    """
+    if env is None:
+        env = dict(os.environ, LC_ALL="C.UTF-8", LANGUAGE="C")
     try:
         return subprocess.run([str(part) for part in command], input=stdin, capture_output=True, text=True,
                               encoding="utf-8", errors="replace", timeout=timeout, env=env, cwd=cwd,

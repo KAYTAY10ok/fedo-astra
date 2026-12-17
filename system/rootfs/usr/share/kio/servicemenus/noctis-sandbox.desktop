@@ -1,0 +1,19 @@
+[Desktop Entry]
+Type=Service
+MimeType=application/octet-stream;
+X-KDE-Submenu=Open in isolation
+X-KDE-Submenu[fr]=Ouvrir à l'écart
+Icon=security-high
+Actions=machine;light;
+
+[Desktop Action machine]
+Name=In a disposable virtual machine (no network)
+Name[fr]=Dans une machine jetable (sans réseau)
+Icon=computer
+Exec=/usr/bin/noctis-sandbox -- %F
+
+[Desktop Action light]
+Name=Light mode (no network, read-only)
+Name[fr]=Mode léger (sans réseau, lecture seule)
+Icon=document-preview
+Exec=/usr/bin/noctis-sandbox --light -- %F

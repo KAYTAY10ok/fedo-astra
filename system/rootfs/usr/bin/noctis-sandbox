@@ -416,7 +416,8 @@ def make_iso(target, label, entries):
     command = [tool("xorriso", "xorriso"), "-no_rc", "-report_about", "SORRY", "-outdev", f"stdio:{target}", "-volid", label, "-joliet", "on", "-follow", "off"]
     for source, name in entries:
         command += ["-map", str(source), f"/{name}"]
-    command += ["-uid", "0", "-gid", "0", "-chmod_r", "a+rX,a-w", "/", "--", "-commit", "-end"]
+    command += ["-uid", "0", "-gid", "0", "-chmod_r", "a+r,a-w", "/", "--",
+                "-find", "/", "-type", "d", "-exec", "chmod", "a+x", "--", "-commit", "-end"]
     result = subprocess.run(command, capture_output=True, text=True, check=False)
     if result.returncode != 0 or not target.is_file():
         raise Failure("Le disque virtuel contenant les fichiers n'a pas pu être créé.\n" + result.stderr.strip()[-400:])
@@ -427,15 +428,25 @@ def machine(directory, display, overlay_base, media, network, memory, processors
     for name in ("base.qcow2", "resolv.conf"):
         (directory / name).touch()
     (directory / "resolv.conf").write_text(f"nameserver {NAT_DNS}\n", encoding="ascii")
+    (directory / "settings.ini").write_text("[Settings]\ngtk-decoration-layout=:\n", encoding="ascii")
+    (directory / "keyfile").write_text("[org/gnome/desktop/wm/preferences]\nbutton-layout=':'\n", encoding="ascii")
     command = confinement(display, network == "nat")
+    # GTK decodes images in a separate process, which QEMU may not start, and aborts when the icons
+    # of a title bar are missing. Desktops that let GTK draw the title bar get one without buttons.
+    command += ["--setenv", "GSETTINGS_BACKEND", "keyfile", "--ro-bind", str(directory / "settings.ini"), "/home/sandbox/.config/gtk-3.0/settings.ini",
+                "--ro-bind", str(directory / "keyfile"), "/home/sandbox/.config/glib-2.0/settings/keyfile"]
     command += ["--dev-bind", "/dev/kvm", "/dev/kvm", "--bind", str(directory), "/vm", "--ro-bind", str(overlay_base), "/vm/base.qcow2",
                 "--ro-bind", str(directory / "resolv.conf"), "/etc/resolv.conf", "--chdir", "/vm", "--",
                 tool("qemu-system-x86_64", "qemu-kvm"), "-name", "Noctis - machine jetable", "-nodefaults", "-no-user-config",
                 "-machine", "q35,accel=kvm,smm=off,vmport=off", "-cpu", "host", "-smp", str(processors), "-m", str(memory),
                 "-sandbox", "on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny", "-no-reboot",
                 "-drive", "file=overlay.qcow2,format=qcow2,if=none,id=disk,cache=unsafe,discard=unmap", "-device", "virtio-blk-pci,drive=disk,bootindex=1",
-                "-drive", f"file={media},format=raw,if=none,id=media,media=cdrom,readonly=on", "-device", "virtio-scsi-pci", "-device", "scsi-cd,drive=media",
                 "-device", "virtio-rng-pci"]
+    if console:
+        # cloud-init looks for its disc very early: a plain virtio disk needs no late driver.
+        command += ["-drive", f"file={media},format=raw,if=none,id=media,readonly=on", "-device", "virtio-blk-pci,drive=media"]
+    else:
+        command += ["-drive", f"file={media},format=raw,if=none,id=media,media=cdrom,readonly=on", "-device", "virtio-scsi-pci", "-device", "scsi-cd,drive=media"]
     if display:
         command += ["-display", "gtk,gl=off,zoom-to-fit=on,show-menubar=off", "-device", "virtio-vga,xres=1600,yres=900",
                     "-device", "virtio-keyboard-pci", "-device", "virtio-tablet-pci"]

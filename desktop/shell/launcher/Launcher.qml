@@ -273,7 +273,7 @@ PanelWindow {
                         width: parent.width
                         visible: text !== ""
                         kind: "caption"
-                        color: row.current ? Theme.alpha(Theme.accentFg, 0.7) : Theme.fgDim
+                        color: row.current ? Theme.alpha(Theme.accentFg, 0.85) : Theme.fgDim
                         text: row.modelData.detail || ""
                     }
                 }
@@ -284,7 +284,7 @@ PanelWindow {
                     anchors.verticalCenter: parent.verticalCenter
                     visible: row.current
                     kind: "caption"
-                    color: Theme.alpha(Theme.accentFg, 0.7)
+                    color: Theme.alpha(Theme.accentFg, 0.85)
                     text: "Entrée"
                 }
 

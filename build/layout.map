@@ -19,6 +19,7 @@ installer/keys | /usr/share/noctis/keys | 0644
 installer/repos | /etc/yum.repos.d | 0644
 installer/target | /usr/lib/noctis/install | 0755
 docs | /usr/share/doc/noctis | 0644
+security | /usr/share/doc/noctis/security | 0644
 LICENSES | /usr/share/licenses/noctis | 0644
 system/rootfs | / | 0644
 boot/rootfs | / | 0644

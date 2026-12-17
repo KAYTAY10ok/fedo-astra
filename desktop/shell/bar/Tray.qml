@@ -9,12 +9,17 @@ BarPill {
     id: root
 
     name: "Zone de notification"
-    visible: SystemTray.items.values.length > 0
+    visible: shown.length > 0
+
+    // These two must run (passwords of VPN connections, Bluetooth pairing), but the bar already has
+    // its own network and Bluetooth controls.
+    readonly property var shown: SystemTray.items.values.filter(item => !["nm-applet", "blueman"].includes(item.id))
+
     gap: 2
     sidePadding: 5
 
     Repeater {
-        model: SystemTray.items
+        model: root.shown
 
         Item {
             id: entry

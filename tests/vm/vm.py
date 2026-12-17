@@ -7,6 +7,7 @@ vm.py start NAME [--iso F] [--disk F[:SIZE]]... [--firmware uefi|secureboot|bios
                  64 MiB disk (serial "results") that the guest writes a tar archive to
 vm.py shot NAME FILE.png          vm.py type NAME TEXT [--layout us|ch-fr]
 vm.py key NAME KEY[+KEY]...       vm.py read NAME                vm.py status|stop|kill|reset NAME
+vm.py run NAME COMMAND|- [--user U] [--timeout S]  runs it in the guest once guest/agent.py is started there
 vm.py wait NAME TEXT [--timeout S] [--shot FILE]   waits until TEXT is readable on the screen (tesseract)
 State lives in /var/tmp/noctis/vm/NAME.
 """
@@ -136,6 +137,10 @@ def start(a):
             f.truncate(64 * 1024 ** 2)
         cmd += ["-drive", f"if=none,id=results,file={a.results},format=raw,cache=unsafe",
                 "-device", "virtio-blk-pci,drive=results,serial=results"]
+    cmd += ["-device", "virtio-serial-pci", "-chardev", f"socket,id=cmd,path={d}/cmd.sock,server=on,wait=off",
+            "-device", "virtserialport,chardev=cmd,name=noctis.cmd"]
+    if a.poweroff_on_reboot:
+        cmd += ["-action", "reboot=shutdown"]
     if a.net == "user":
         forward = f",hostfwd=tcp:127.0.0.1:{a.ssh}-:22" if a.ssh else ""
         cmd += ["-netdev", "user,id=n0" + forward, "-device", "virtio-net-pci,netdev=n0"]
@@ -177,6 +182,18 @@ def wait(a):
     raise SystemExit(f"timeout: {a.text!r} never appeared on {a.name}")
 
 
+def run(a):
+    """Run a command in the guest through guest/agent.py; the exit status is the command's."""
+    s = socket.socket(socket.AF_UNIX)
+    s.settimeout(a.timeout + 20)
+    s.connect(os.path.join(folder(a.name), "cmd.sock"))
+    command = sys.stdin.read() if a.command == "-" else a.command
+    s.sendall(json.dumps({"user": a.user, "cmd": command, "timeout": a.timeout}).encode() + b"\n")
+    answer = json.loads(s.makefile().readline())
+    sys.stdout.write(answer["out"])
+    sys.exit(answer["rc"])
+
+
 def pid(name):
     try:
         with open(os.path.join(folder(name), "pid")) as f:
@@ -198,7 +215,8 @@ def main():
                     ("--mem", {"type": int, "default": 6144}), ("--cpus", {"type": int, "default": 6}),
                     ("--net", {"default": "user", "choices": ["user", "none"]}), ("--ssh", {"type": int}),
                     ("--boot", {"default": "cdrom", "choices": ["cdrom", "disk"]}),
-                    ("--iso-as", {"default": "usb", "choices": ["usb", "cdrom"]}), ("--gl", {"action": "store_true"})):
+                    ("--iso-as", {"default": "usb", "choices": ["usb", "cdrom"]}), ("--gl", {"action": "store_true"}),
+                    ("--poweroff-on-reboot", {"action": "store_true"})):
         s.add_argument(opt, **kw)
     for name in ("status", "stop", "kill", "reset"):
         sub.add_parser(name).add_argument("name")
@@ -208,9 +226,13 @@ def main():
     s = sub.add_parser("wait"); s.add_argument("name"); s.add_argument("text"); s.add_argument("--shot")
     s.add_argument("--timeout", type=int, default=180)
     sub.add_parser("read").add_argument("name")
+    s = sub.add_parser("run"); s.add_argument("name"); s.add_argument("command"); s.add_argument("--user", default="root")
+    s.add_argument("--timeout", type=int, default=120)
     a = p.parse_args()
     if a.action == "start":
         start(a)
+    elif a.action == "run":
+        run(a)
     elif a.action == "status":
         print(Qmp(a.name).cmd("query-status")["status"] if pid(a.name) else "off")
     elif a.action == "stop":

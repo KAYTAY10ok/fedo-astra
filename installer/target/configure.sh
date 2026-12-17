@@ -61,15 +61,31 @@ signature_audit() {
 services() {
   systemctl set-default graphical.target
   enable_units sddm.service NetworkManager.service firewalld.service bluetooth.service tuned.service tuned-ppd.service \
-    fstrim.timer systemd-oomd.service auditd.service noctis-security.service snapper-cleanup.timer \
-    snapper-timeline.timer || return 1
+    fstrim.timer systemd-oomd.service auditd.service noctis-security.service noctis-security-late.service \
+    noctis-killswitch.path snapper-cleanup.timer snapper-timeline.timer dnf5-automatic.timer || return 1
   # Analysis and server tools are installed, never started by themselves.
   local unit
   for unit in sshd.service clamav-freshclam.service postgresql.service mariadb.service avahi-daemon.service \
     avahi-daemon.socket cups-browsed.service ModemManager.service usbguard.service docker.service; do
     has_unit "$unit" && systemctl disable "$unit"
   done
+  # passim announces firmware metadata on the local network; fwupd works without it.
+  systemctl mask passim.service
   return 0
+}
+
+default_session() {
+  # Hyprland is preselected on the login screen until somebody chooses another session.
+  [[ -s /var/lib/sddm/state.conf ]] && return 0
+  [[ -f /usr/share/wayland-sessions/hyprland.desktop ]] || return 1
+  install -d -o sddm -g sddm -m 0750 /var/lib/sddm
+  printf '[Last]\nSession=/usr/share/wayland-sessions/hyprland.desktop\n' > /var/lib/sddm/state.conf
+  chown sddm:sddm /var/lib/sddm/state.conf && chmod 0600 /var/lib/sddm/state.conf && restorecon -RF /var/lib/sddm
+}
+
+login_lockout() {
+  # Slows down password guessing. The limits are in /etc/security/faillock.conf.
+  authselect enable-feature with-faillock && authselect check
 }
 
 identity() {
@@ -143,6 +159,8 @@ step must "Clés de confiance" trusted_keys
 step must "Identité et profils" identity
 step must "Fichiers du compte" user_files
 step must "Services" services
+step warn "Session par défaut" default_session
+step warn "Verrouillage après erreurs" login_lockout
 step warn "Pare-feu" firewall
 step warn "Thème de démarrage" plymouth_theme
 step must "Chargeur d'amorçage" bootloader

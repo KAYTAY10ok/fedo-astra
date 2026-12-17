@@ -24,4 +24,7 @@ if [[ -f /usr/share/noctis/grub/theme.txt ]]; then
   set_key GRUB_TERMINAL_OUTPUT gfxterm
 fi
 
+# 42_noctis adds the firmware entry with its icon and its French title; Fedora's script would add a second one.
+[[ ! -f /etc/grub.d/30_uefi-firmware || ! -x /etc/grub.d/42_noctis ]] || chmod -x /etc/grub.d/30_uefi-firmware
+
 grub2-mkconfig -o /boot/grub2/grub.cfg

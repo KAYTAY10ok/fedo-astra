@@ -3,7 +3,8 @@
 @define-color noctis_window #101012;
 @define-color noctis_line #2a2a2e;
 
-window, AnacondaSpokeWindow, AnacondaHubWindow {
+/* The content area is an event box with the "background" class, not the window itself. */
+window, .background, AnacondaSpokeWindow, AnacondaHubWindow {
     background-color: @noctis_window;
 }
 
@@ -41,4 +42,5 @@ progressbar progress { background-color: #f2f2f2; background-image: none; border
 AnacondaSpokeSelector image,
 AnacondaSpokeSelector:disabled image { color: #d0d0d4; }
 AnacondaLayoutIndicator { background-color: #242428; color: #f2f2f2; }
+AnacondaLayoutIndicator #anaconda-layout-label { color: #f2f2f2; }
 #subscriptions_listbox_row { background-color: #1b1b1e; border-color: @noctis_line; }

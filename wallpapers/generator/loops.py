@@ -86,7 +86,7 @@ def mist_frame(index):
 
 def mist(target, width=1920, height=1080):
     mist_setup(width, height)
-    encode_webm(mist_frame, MIST_FRAMES, width, height, MIST_FPS, target, (6, -2), 27)
+    encode_webm(mist_frame, MIST_FRAMES, width, height, MIST_FPS, target, (6, -2), 14)
 
 
 # --- orbit -------------------------------------------------------------------------------------
@@ -105,7 +105,7 @@ def orbit_frame(index):
 
 def orbit(target, width=1920, height=1080):
     orbit_setup(width, height)
-    encode_webm(orbit_frame, ORBIT_FRAMES, width, height, ORBIT_FPS, target, (1, 0), 28)
+    encode_webm(orbit_frame, ORBIT_FRAMES, width, height, ORBIT_FPS, target, (1, 0), 20)
 
 
 # --- pixel snow (GIF) --------------------------------------------------------------------------
@@ -165,4 +165,4 @@ def snow(target, width=480, height=270):
     subprocess.run(command, input=b"".join(f.tobytes() for f in frames), check=True)
 
 
-LOOPS = {"mist": (mist, "webm"), "orbit": (orbit, "webm"), "snow": (snow, "gif")}
+LOOPS = {"mist": mist, "orbit": orbit, "snow": snow}

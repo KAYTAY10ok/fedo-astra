@@ -29,14 +29,14 @@ hl.config({
     dim_strength = 0.18,
     dim_special = 0.35,
     dim_around = 0.45,
-    shadow = { enabled = true, range = 18, render_power = 3, color = "rgba(00000088)", offset = { 0, 6 } },
+    shadow = { enabled = true, range = 18, render_power = 3, color = "rgba(00000088)", offset = { 0, 3 } },
     blur = {
       enabled = true, size = 7, passes = 3, noise = 0.02, contrast = 1.0, brightness = 0.9, vibrancy = 0.15,
       new_optimizations = true, popups = true, popups_ignorealpha = 0.25, special = false,
     },
   },
-  dwindle = { preserve_split = true, smart_resizing = true, force_split = 2, special_scale_factor = 0.94 },
-  master = { new_status = "slave", mfact = 0.56, orientation = "left", special_scale_factor = 0.94 },
+  dwindle = { preserve_split = true, smart_resizing = true, force_split = 2 },
+  master = { new_status = "slave", mfact = 0.56, orientation = "left" },
   scrolling = { column_width = 0.5, fullscreen_on_one_column = true, follow_focus = 1 },
   group = {
     groupbar = {
@@ -49,6 +49,8 @@ hl.config({
     disable_hyprland_logo = true,
     disable_splash_rendering = true,
     force_default_wallpaper = 0,
+    -- The optional dialog tools are not part of the payload; without this Hyprland nags at every login.
+    disable_hyprland_guiutils_check = true,
     background_color = "rgb(0b0b0c)",
     font_family = "Inter",
     focus_on_activate = true,
@@ -66,7 +68,9 @@ hl.config({
 })
 
 -- Scratchpad: one terminal that slides over any workspace.
-hl.workspace_rule({
-  workspace = "special:scratch", gaps_out = 80,
-  on_created_empty = noctis.terminal .. " --class noctis-scratch",
-})
+hl.workspace_rule({ workspace = "special:scratch", gaps_out = 80 })
+hl.on("workspace.created", function(workspace)
+  if workspace.name == "special:scratch" and workspace.is_empty then
+    hl.exec_cmd(noctis.terminal .. " --class noctis-scratch")
+  end
+end)

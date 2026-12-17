@@ -15,7 +15,7 @@
     "fullscreen_opacity": 1.0,
     "terminal_opacity": 0.9,
     "blur": {"enabled": true, "size": 8, "passes": 3, "noise": 0.01, "contrast": 1.0, "brightness": 1.05, "vibrancy": 0.1},
-    "shadow": {"enabled": true, "range": 16, "render_power": 4},
+    "shadow": {"enabled": true, "range": 24, "render_power": 4},
     "animations": "minimal",
     "dim_inactive": false,
     "float_by_default": false

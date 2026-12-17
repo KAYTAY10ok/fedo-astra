@@ -53,14 +53,14 @@ guest() {
       sleep 1
       ask shot "$name-refused"
       ask keys caps_lock
-      sleep 1
+      sleep 2
       ask shot "$name-capslock"
       ask keys caps_lock ret
       sleep 1
       timeout 40 plymouth ask-question --prompt="Nom de la machine" > /tmp/answer &
       sleep 1
       ask keys n o c t i s
-      sleep 1
+      sleep 2
       ask shot "$name-question"
       ask keys ret
       sleep 1
@@ -100,7 +100,13 @@ timeout 300 vng -r "$kernel" --disable-microvm --overlay-rwdir=/var --overlay-rw
   --qemu-opts="-device virtio-gpu-pci,xres=${size%x*},yres=${size#*x} -monitor unix:$share/monitor,server,nowait" \
   -- bash "$share/plymouth.sh" --guest "$share" > "$share/vng.log" 2>&1 &
 vm=$!
-monitor() { (echo "$1"; sleep 0.15) | timeout 3 socat - "unix-connect:$share/monitor" > /dev/null || true; }
+# One connection for the whole run: reconnecting for every key loses some of them.
+for _ in {1..100}; do [[ -S "$share/monitor" ]] && break; sleep 0.1; done
+mkfifo "$share/monitor.in"
+socat -u "open:$share/monitor.in,rdonly" "unix-connect:$share/monitor" > /dev/null 2>&1 &
+exec 3> "$share/monitor.in"
+monitor() { echo "$1" >&3 || true; sleep 0.25; }
+trap '' PIPE
 while kill -0 "$vm" 2> /dev/null; do
   if [[ -f "$share/request" ]]; then
     read -r kind arguments < "$share/request"
@@ -119,6 +125,7 @@ while kill -0 "$vm" 2> /dev/null; do
   sleep 0.1
 done
 wait "$vm" || true
+exec 3>&-
 for picture in "$share"/*.ppm; do
   [[ -f "$picture" ]] && magick "$picture" "$output/plymouth-$(basename "$picture" .ppm).png"
 done

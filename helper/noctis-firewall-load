@@ -32,6 +32,9 @@ NFT
 release_devices() {
     mkdir -p /run/NetworkManager/conf.d
     printf '[device-noctis-closed]\nmatch-device=*\nmanaged=0\n' > /run/NetworkManager/conf.d/99-noctis-closed.conf
+    # A directory created here would get a label that SELinux does not let NetworkManager read.
+    restorecon -R /run/NetworkManager 2>/dev/null
+    return 0
 }
 
 if [[ -s $rules/egress.nft ]]; then
