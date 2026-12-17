@@ -278,6 +278,10 @@ elif cmd == "doctor":
                 {"id": "secureboot", "name": "Secure Boot", "status": "ok", "message": "Activé"},
                 {"id": "luks", "name": "Chiffrement du disque", "status": "warn", "message": "La partition /home n'est pas chiffrée"},
                 {"id": "firewall", "name": "Pare-feu", "status": "ok", "message": "firewalld actif, zone public"}])
+elif cmd == "welcome":
+    if sub in ("done", "reset"):
+        stub["welcome_done"] = sub == "done"; write(STUB, stub)
+    out(done=stub.get("welcome_done", True))
 elif cmd == "config":
     out(valid=True, errors=[])
 fail("Commande inconnue : " + " ".join(args), 2)

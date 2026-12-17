@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "id": "kubernetes",
+  "name": "Clients Kubernetes",
+  "category": "dev",
+  "category_label": "Développement",
+  "description": "kubectl 1.37 et Helm, pour piloter des grappes de conteneurs.",
+  "kind": "dnf",
+  "scope": "system",
+  "packages": [
+    "kubernetes1.37-client",
+    "helm"
+  ],
+  "source": "Dépôts Fedora déjà activés, paquets signés par Fedora",
+  "size_hint": "40 Mo",
+  "risk": "Les identifiants d'accès sont stockés en clair dans ~/.kube/config. Un paquet Helm s'exécute avec vos droits sur la grappe : relisez-le avec « helm template ».",
+  "homepage": "https://kubernetes.io"
+}

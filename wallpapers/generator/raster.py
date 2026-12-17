@@ -1,8 +1,7 @@
-"""Image helpers: blur, resampling, dithered palette PNG output, ImageMagick and rsvg bridges."""
+"""Image helpers: blur, resampling, dithered palette PNG output."""
 import multiprocessing
 import os
 import struct
-import subprocess
 import zlib
 
 import numpy as np
@@ -103,16 +102,3 @@ def write_png(target, indices, palette):
 
 def finish(image, target, shadows=(0, 0, 0), highlights=(0, 0, 0), grain=1.0, seed=1):
     write_png(target, quantise(image, grain, seed), tone_palette(shadows, highlights))
-
-
-def svg_to_gray(svg_text, width, height):
-    """Rasterise an SVG on black and return its luminance as floats."""
-    png = subprocess.run(
-        ["rsvg-convert", "--unlimited", "-w", str(width), "-h", str(height), "-b", "black"],
-        input=svg_text.encode(), check=True, capture_output=True,
-    ).stdout
-    raw = subprocess.run(
-        ["magick", "png:-", "-colorspace", "Gray", "-depth", "16", "-endian", "LSB", "gray:-"],
-        input=png, check=True, capture_output=True,
-    ).stdout
-    return np.frombuffer(raw, "<u2").reshape(height, width).astype(F) / F(65535)

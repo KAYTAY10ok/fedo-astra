@@ -31,17 +31,21 @@ settle() {
   done
 }
 
-# A normal end closes the tile. A failure is explained, instead of a window that vanishes.
+# A normal end closes the tile. A failure is explained, instead of a window that vanishes:
+# returns when the user wants another try.
+ended() {
+  local name=$1 status=$2 key
+  { [ "$status" -eq 0 ] || [ "$status" -gt 128 ]; } && exit 0
+  printf '\n  \e[1m%s\e[0m s'\''est arrêté (code %s).\n  \e[2mEntrée : relancer    q : fermer\e[0m\n' "$name" "$status"
+  IFS= read -rsn1 key || exit 0
+  [ "$key" = q ] && exit 0
+  clear
+}
+
 keep() {
-  local name=$1 key status
   while true; do
     "$@"
-    status=$?
-    { [ "$status" -eq 0 ] || [ "$status" -gt 128 ]; } && exit 0
-    printf '\n  \e[1m%s\e[0m s'\''est arrêté (code %s).\n  \e[2mEntrée : relancer    q : fermer\e[0m\n' "$name" "$status"
-    IFS= read -rsn1 key || exit 0
-    [ "$key" = q ] && exit 0
-    clear
+    ended "${1##*/}" $?
   done
 }
 
@@ -55,17 +59,46 @@ fetch() {
 
 # btop shows an error instead of boxes that do not fit: pick the fullest preset of btop/tile.conf
 # that does (minimum sizes measured with btop 1.4.7).
-system() {
-  local lines columns preset=4
-  command -v btop >/dev/null || fetch
-  settle
+system_preset() {
+  local lines columns
   read -r lines columns < <(stty size)
-  if ((columns >= 80 && lines >= 24)); then preset=0
-  elif ((columns >= 80 && lines >= 16)); then preset=1
-  elif ((columns >= 60 && lines >= 18)); then preset=2
-  elif ((columns >= 60 && lines >= 8)); then preset=3
+  if ((columns >= 80 && lines >= 24)); then echo 0
+  elif ((columns >= 80 && lines >= 16)); then echo 1
+  elif ((columns >= 60 && lines >= 18)); then echo 2
+  elif ((columns >= 60 && lines >= 8)); then echo 3
+  else echo 4
   fi
-  keep btop --config "$share/theme/btop/tile.conf" --preset "$preset"
+}
+
+# btop runs in the background of this shell, which can then react to a new window size: the
+# preset is a start option, so btop is started again when another one fits better.
+system() {
+  local preset child status resized terminal
+  command -v btop >/dev/null || fetch
+  terminal=$(stty -g)
+  trap 'resized=true' WINCH
+  settle
+  while true; do
+    resized=false
+    preset=$(system_preset)
+    btop --config "$share/theme/btop/tile.conf" --preset "$preset" <&0 &
+    child=$!
+    while true; do
+      wait "$child"
+      status=$?
+      $resized || break
+      settle
+      resized=false
+      if [ "$(system_preset)" != "$preset" ]; then
+        kill -INT "$child" 2>/dev/null
+        wait "$child"
+        stty "$terminal"
+        continue 2
+      fi
+    done
+    stty "$terminal"
+    ended btop "$status"
+  done
 }
 
 gpu() {
@@ -98,7 +131,11 @@ if $inside; then
   "$id"
 else
   # One kitty process serves every tile: six separate ones would cost six times the memory.
+  # It outlives the first tile and keeps this command line, where "--inside" must not be a word of
+  # its own: "noctis session" looks for it to know which tiles still run their program.
+  # shellcheck disable=SC2016  # expanded by the inner shell
   exec kitty --single-instance --instance-group noctis-tiles --directory "$HOME" \
     --config "$config/kitty/kitty.conf" --config "$share/theme/kitty/tile.conf" \
-    --class "noctis-tile-$id" --title "${titles[$id]}" "$here/noctis-tile" --inside "$id"
+    --class "noctis-tile-$id" --title "${titles[$id]}" \
+    bash -c 'exec "$0" --inside "$1"' "$here/noctis-tile" "$id"
 fi

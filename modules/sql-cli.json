@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "id": "sql-cli",
+  "name": "pgcli et mycli",
+  "category": "database",
+  "category_label": "Bases de données",
+  "description": "Clients PostgreSQL et MariaDB en terminal, avec complétion et coloration.",
+  "kind": "dnf",
+  "scope": "system",
+  "packages": [
+    "pgcli",
+    "mycli"
+  ],
+  "source": "Dépôts Fedora déjà activés, paquets signés par Fedora",
+  "size_hint": "15 Mo",
+  "risk": "L'historique des requêtes, valeurs comprises, est conservé en clair dans votre dossier personnel.",
+  "homepage": "https://www.dbcli.com"
+}

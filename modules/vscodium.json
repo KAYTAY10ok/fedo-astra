@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "vscodium",
+  "name": "VSCodium",
+  "category": "dev",
+  "category_label": "Développement",
+  "description": "Visual Studio Code compilé sans la télémétrie ni la marque de Microsoft.",
+  "kind": "repo+dnf",
+  "scope": "system",
+  "packages": [
+    "codium"
+  ],
+  "source": "Dépôt RPM indiqué par le projet VSCodium et tenu par Pavlo Rudyi sur GitLab ; paquets et métadonnées signés",
+  "size_hint": "215 Mo",
+  "risk": "Le dépôt est tenu par un seul mainteneur. Les extensions viennent d'Open VSX, s'exécutent avec tous vos droits et ne sont pas vérifiées ; certaines extensions de Microsoft réservées à VS Code n'y sont pas.",
+  "homepage": "https://vscodium.com",
+  "gpg_fingerprint": "1302DE60231889FE1EBACADC54678CF75A278D9C",
+  "repo": {
+    "id": "vscodium",
+    "name": "VSCodium",
+    "baseurl": "https://paulcarroty.gitlab.io/vscodium-deb-rpm-repo/rpms/",
+    "gpgkey": "file:///usr/share/noctis/keys/modules/vscodium.asc",
+    "gpgkey_url": "https://gitlab.com/paulcarroty/vscodium-deb-rpm-repo/raw/master/pub.gpg",
+    "fingerprints": [
+      "1302DE60231889FE1EBACADC54678CF75A278D9C"
+    ],
+    "repo_gpgcheck": true,
+    "includepkgs": [
+      "codium"
+    ]
+  }
+}

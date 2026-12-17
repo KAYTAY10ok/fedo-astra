@@ -95,9 +95,15 @@ user_files() {
 
 selinux_labels() {
   grep -q '^SELINUX=enforcing' /etc/selinux/config || return 1
-  cut -f1 /usr/share/noctis/payload.manifest 2>/dev/null | xargs -r -d '\n' restorecon -F 2>/dev/null
-  restorecon -RF /etc/noctis /usr/share/noctis /usr/lib/noctis /usr/libexec/noctis /etc/yum.repos.d /var/lib/noctis \
-    /etc/skel /usr/share/plymouth /usr/share/sddm
+  local path paths=()
+  for path in /etc/noctis /usr/share/noctis /usr/lib/noctis /usr/libexec/noctis /etc/yum.repos.d /var/lib/noctis \
+    /etc/skel /usr/share/plymouth /usr/share/sddm; do
+    [[ -e "$path" ]] && paths+=("$path")
+  done
+  if ! { cut -f1 /usr/share/noctis/payload.manifest | xargs -r -d '\n' restorecon -F && restorecon -RF "${paths[@]}"; }; then
+    echo "labels are incomplete: a full relabel will run at the first start"
+    touch /.autorelabel
+  fi
 }
 
 plymouth_theme() {

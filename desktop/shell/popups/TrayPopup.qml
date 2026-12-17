@@ -1,4 +1,5 @@
 pragma ComponentBehavior: Bound
+import QtQml
 import QtQuick
 import Quickshell
 import qs.services
@@ -8,11 +9,28 @@ import qs.components
 PopupSurface {
     id: root
 
-    property var trail: Ui.trayItem ? [Ui.trayItem.menu] : []
+    readonly property var item: Ui.trayItem
+    property var trail: []
+
+    onItemChanged: trail = item ? [item.menu] : []
+    Component.onCompleted: trail = item ? [item.menu] : []
 
     name: "tray"
     cardWidth: 250
     padding: 6
+
+    // An application drops the content of a menu nobody holds open: keep the parents of the
+    // submenu on display.
+    Instantiator {
+        model: ScriptModel {
+            values: root.trail
+        }
+        delegate: QsMenuOpener {
+            required property var modelData
+
+            menu: modelData
+        }
+    }
 
     QsMenuOpener {
         id: opener
@@ -66,7 +84,6 @@ PopupSurface {
                         implicitHeight: 32
                         enabled: line.modelData.enabled
                         opacity: enabled ? 1 : 0.4
-                        icon: line.modelData.checkState === Qt.Checked ? "check" : ""
                         title: line.modelData.text.replace(/_(?=\S)/, "")
                         onClicked: {
                             if (line.modelData.hasChildren) {
@@ -78,9 +95,9 @@ PopupSurface {
                         }
 
                         Icon {
-                            visible: line.modelData.hasChildren
+                            visible: line.modelData.hasChildren || line.modelData.checkState === Qt.Checked
                             anchors.verticalCenter: parent.verticalCenter
-                            name: "right"
+                            name: line.modelData.hasChildren ? "right" : "check"
                             size: 14
                         }
                     }

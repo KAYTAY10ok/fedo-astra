@@ -15,9 +15,21 @@ import qs.power
 import qs.launcher
 import qs.overview
 import qs.wallpapers
+// The surfaces of these three are loaded by file name below. The imports are still needed:
+// Quickshell only resolves types in directories it can reach from this file.
+import qs.controlcenter
+import qs.widgets
+import qs.welcome
 
 ShellRoot {
     id: root
+
+    readonly property bool welcomeDone: Prefs.get("welcomeDone") === true
+
+    onWelcomeDoneChanged: {
+        if (welcomeDone && Ui.welcomeOpen)
+            Cli.noctis(["welcome", "done"], null, { silent: true });
+    }
 
     Variants {
         model: ShellState.loaded && ShellState.bar.enabled ? Quickshell.screens : []
@@ -153,14 +165,16 @@ ShellRoot {
         onFailed: Ui.welcomeOpen = false
     }
 
-    // First session: the welcome window sets "welcomeDone" when the user is through with it.
+    // First session. "noctis welcome" remembers it for the account; the shell preference is only
+    // used when the command does not answer.
     Timer {
         interval: 1500
         running: Prefs.ready && ShellState.loaded
-        onTriggered: {
-            if (!Prefs.get("welcomeDone"))
+        onTriggered: Cli.noctis(["welcome", "status"], result => {
+            const done = result.ok && result.data && result.data.done !== undefined ? result.data.done === true : Prefs.get("welcomeDone");
+            if (!done)
                 Ui.welcomeOpen = true;
-        }
+        }, { silent: true })
     }
 
     Ipc {}

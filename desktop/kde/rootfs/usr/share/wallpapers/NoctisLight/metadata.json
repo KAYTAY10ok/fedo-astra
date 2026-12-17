@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "Wallpaper/Images",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Noctis"
+            }
+        ],
+        "Id": "NoctisLight",
+        "License": "CC-BY-SA-4.0",
+        "Name": "Noctis Dawn",
+        "Name[fr]": "Noctis - Aube"
+    }
+}

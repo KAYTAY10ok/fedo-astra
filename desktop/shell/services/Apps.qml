@@ -18,6 +18,9 @@ Singleton {
     function icon(name: string): string {
         if (!name)
             return "";
+        // Quickshell draws a checkerboard for names the theme does not have: look them up first.
+        if (name.startsWith("image://icon/") && !name.includes("?"))
+            return Quickshell.iconPath(name.slice(13), true);
         if (name.startsWith("/") || name.startsWith("file:") || name.startsWith("image:"))
             return name.startsWith("/") ? Paths.fileUrl(name) : name;
         return Quickshell.iconPath(name, true);

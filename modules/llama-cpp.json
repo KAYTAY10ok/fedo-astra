@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "llama-cpp",
+  "name": "llama.cpp",
+  "category": "ai",
+  "category_label": "IA locale",
+  "description": "Moteur d'inférence local pour les modèles au format GGUF, sans service en arrière-plan.",
+  "kind": "dnf",
+  "scope": "system",
+  "packages": [
+    "llama-cpp"
+  ],
+  "source": "Dépôts Fedora déjà activés, paquets signés par Fedora",
+  "size_hint": "2 Go, modèles non compris",
+  "risk": "Jamais installé par défaut. Un fichier de modèle est une donnée complexe lue par du code C++ : ne chargez que des modèles d'origine connue.",
+  "homepage": "https://github.com/ggml-org/llama.cpp",
+  "steps": [
+    "Lancer une conversation avec un modèle déjà téléchargé : llama-cli -m modele.gguf"
+  ]
+}

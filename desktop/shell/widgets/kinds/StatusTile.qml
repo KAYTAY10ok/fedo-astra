@@ -8,7 +8,7 @@ Tile {
 
     property string symbol: "info"
     property string name: ""
-    property string state: ""
+    property string status: ""
     property color tone: Theme.fg
     property bool clickable: false
     signal activated
@@ -42,7 +42,7 @@ Tile {
             font.weight: Font.DemiBold
             wrapMode: root.body.height > 52 ? Text.Wrap : Text.NoWrap
             maximumLineCount: 2
-            text: root.state
+            text: root.status
         }
     }
 

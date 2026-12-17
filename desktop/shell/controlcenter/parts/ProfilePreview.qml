@@ -5,7 +5,7 @@ import qs.services
 import qs.components
 
 // Miniature of a graphics profile drawn from its real file: wallpaper, window layout, gaps,
-// opacity, bar, dock and widgets.
+// opacity, bar and dock.
 ClippingRectangle {
     id: root
 

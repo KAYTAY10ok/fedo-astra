@@ -1,0 +1,806 @@
+#!/usr/bin/python3 -I
+"""Open untrusted files away from the user's session: a disposable virtual machine, or a light
+bubblewrap sandbox. The user documentation is --help (French) and security/profils.md."""
+
+import argparse
+import array
+import contextlib
+import datetime
+import hashlib
+import json
+import os
+import re
+import secrets
+import shutil
+import signal
+import socket
+import stat
+import struct
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from pathlib import Path
+
+SHARE = Path("/usr/share/noctis/sandbox")
+IMAGES = "https://download.fedoraproject.org/pub/fedora/linux/releases/{release}/Cloud/x86_64/images/"
+DISK_SIZE = 24 << 30
+MAX_AGE_DAYS = 45
+# An address that exists nowhere (TEST-NET-1): pasta turns it into the resolver of the host.
+NAT_DNS = "192.0.2.53"
+
+# Software of the base image. Everything comes from the Fedora repositories, signatures checked.
+GUEST_PACKAGES = [
+    "labwc", "foot", "Thunar", "xarchiver", "7zip", "atril", "ristretto", "mousepad", "mpv", "firefox",
+    "libreoffice-writer", "libreoffice-calc", "libreoffice-impress", "libreoffice-gtk3",
+    "file", "binutils", "perl-Image-ExifTool", "python3-oletools",
+    "mesa-dri-drivers", "adwaita-icon-theme", "google-noto-sans-fonts", "google-noto-color-emoji-fonts",
+]
+
+VIEWERS = {
+    "okular": ("pdf ps eps djvu epub mobi fb2 xps oxps cbz md txt log png jpg jpeg jfif gif bmp webp tif tiff avif heic", ["okular"]),
+    "libreoffice": ("doc docx docm dot dotx odt ott rtf xls xlsx xlsm xlsb ods csv tsv ppt pptx pptm pps ppsx odp odg vsd vsdx",
+                    ["libreoffice", "--norestore", "--nologo", "--nolockcheck", "--nodefault", "--view"]),
+    "mpv": ("mp4 m4v mkv webm avi mov wmv flv mpg mpeg ts ogv 3gp mp3 m4a aac flac ogg oga opus wav wma",
+            ["mpv", "--no-config", "--load-scripts=no", "--ytdl=no", "--hwdec=no", "--vo=wlshm", "--ao=null", "--force-window", "--keep-open", "--"]),
+}
+
+# LibreOffice: no macro at all, whatever their signature, and no link updated from elsewhere.
+OFFICE_PROFILE = """<?xml version="1.0" encoding="UTF-8"?>
+<oor:items xmlns:oor="http://openoffice.org/2001/registry" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+<item oor:path="/org.openoffice.Office.Common/Security/Scripting"><prop oor:name="DisableMacrosExecution" oor:op="fuse"><value>true</value></prop></item>
+<item oor:path="/org.openoffice.Office.Common/Security/Scripting"><prop oor:name="MacroSecurityLevel" oor:op="fuse"><value>3</value></prop></item>
+<item oor:path="/org.openoffice.Office.Common/Security/Scripting"><prop oor:name="BlockUntrustedRefererLinks" oor:op="fuse"><value>true</value></prop></item>
+<item oor:path="/org.openoffice.Office.Common/Misc"><prop oor:name="FirstRun" oor:op="fuse"><value>false</value></prop></item>
+</oor:items>
+"""
+
+DESCRIPTION = """\
+Ouvre des fichiers douteux à l'écart de votre session.
+
+Sans option, les fichiers sont ouverts dans une machine virtuelle jetable : elle reçoit une copie
+en lecture seule sur un CD-ROM virtuel, n'a ni réseau, ni presse-papiers partagé, ni accès à vos
+dossiers, et tout ce qu'elle a écrit disparaît à sa fermeture. Rien ne peut en ressortir : pour
+conserver un résultat, il faut le recopier à la main.
+
+Avec --light, un document est ouvert tout de suite par une application de cette machine, enfermée
+dans un bac à sable bubblewrap : sans réseau, sans vos fichiers, sans son, en lecture seule."""
+
+EPILOG = """\
+réseau de la machine jetable (--net) :
+  none      aucune carte réseau (par défaut)
+  isolated  une carte réseau qui ne mène nulle part, pour un programme qui exige d'en voir une
+  nat       Internet en IPv4, sans accès à cette machine ni à votre réseau local. Le fichier peut
+            alors appeler son auteur, recevoir des ordres et révéler votre adresse IP. Les règles
+            du profil de sécurité (Réseau sécurisé, Verrouillage, coupe-circuit VPN) s'appliquent.
+
+limites à connaître :
+  - Ce n'est pas un équivalent de Qubes OS. Le noyau, le bureau et l'affichage sont ceux de cette
+    machine ; une faille de KVM, de QEMU ou du pilote graphique permettrait d'en sortir.
+  - --light protège moins : le programme partage le noyau et le serveur d'affichage. Sa fenêtre peut
+    lire ce que vous collez dedans. Pour un fichier réellement suspect, utilisez la machine jetable.
+  - Les fichiers sont lus par cette machine pour être copiés sur le CD virtuel, jamais interprétés.
+  - Une pièce jointe ouverte ici n'est pas « vérifiée » : ne la rouvrez pas ensuite normalement.
+  - Les disques jetables sont créés dans /tmp, donc en mémoire vive. Pour de très gros fichiers,
+    indiquez un autre dossier : TMPDIR=/var/tmp noctis-sandbox gros-fichier.zip
+
+exemples :
+  noctis-sandbox --setup                     prépare l'image de base (une fois, puis chaque mois)
+  noctis-sandbox facture.docx scan.zip       ouvre ces deux fichiers dans une machine jetable
+  noctis-sandbox                             machine jetable vide
+  noctis-sandbox --light cours.pdf           lecture immédiate sans réseau
+  noctis-sandbox --light --app kwrite notes  choisit l'application
+"""
+
+
+class Failure(Exception):
+    """Message for the user; the exit code is 1."""
+
+
+# ------------------------------------------------------------------------------------ helpers
+
+
+def tool(name, package):
+    found = shutil.which(name, path="/usr/bin:/usr/sbin")
+    if not found:
+        raise Failure(f"Le programme {name} est absent. Installez-le : sudo dnf install {package}")
+    return found
+
+
+def store():
+    data = os.environ.get("XDG_DATA_HOME", "")
+    return (Path(data) if data.startswith("/") else Path.home() / ".local/share") / "noctis/sandbox"
+
+
+def release():
+    with contextlib.suppress(OSError):
+        match = re.search(r'^VERSION_ID="?(\d+)"?$', Path("/etc/os-release").read_text(encoding="utf-8"), re.M)
+        if match:
+            return match[1]
+    raise Failure("Version de Fedora inconnue : /etc/os-release est illisible.")
+
+
+def size(number):
+    return f"{number / (1 << 30):.1f} Go" if number >= 1 << 30 else f"{number / (1 << 20):.0f} Mo"
+
+
+def available_memory():
+    for line in Path("/proc/meminfo").read_text(encoding="ascii").splitlines():
+        if line.startswith("MemAvailable:"):
+            return int(line.split()[1]) << 10
+    return 0
+
+
+def keyboard():
+    """Layout of the host. The virtual machine receives key codes and needs the same one."""
+    found = {}
+    with contextlib.suppress(OSError):
+        for name, value in re.findall(r'^\s*Option\s+"Xkb(Layout|Variant|Model|Options)"\s+"([^"]*)"', Path("/etc/X11/xorg.conf.d/00-keyboard.conf").read_text(encoding="utf-8"), re.M):
+            found[name.upper()] = value
+    with contextlib.suppress(OSError):
+        for name, value in re.findall(r'^XKB(LAYOUT|VARIANT|MODEL|OPTIONS)="?([^"\n]*)"?$', Path("/etc/vconsole.conf").read_text(encoding="utf-8"), re.M):
+            found[name] = value
+    for name in ("LAYOUT", "VARIANT", "MODEL", "OPTIONS"):
+        found[name] = os.environ.get(f"XKB_DEFAULT_{name}") or found.get(name, "")
+    return {f"XKB_DEFAULT_{name}": value for name, value in found.items() if value and re.fullmatch(r"[A-Za-z0-9_.,:()-]+", value)}
+
+
+@contextlib.contextmanager
+def workspace():
+    directory = Path(tempfile.mkdtemp(prefix="noctis-sandbox-"))
+    try:
+        yield directory
+    finally:
+        shutil.rmtree(directory, ignore_errors=True)
+
+
+def inputs(names):
+    """Absolute paths of the files to show, refusing what cannot be copied."""
+    found = []
+    for name in names:
+        path = Path(os.path.realpath(name))
+        try:
+            mode = path.stat().st_mode
+        except PermissionError:
+            raise Failure(f"{name} : accès refusé.") from None
+        except OSError:
+            raise Failure(f"{name} : fichier introuvable.") from None
+        if not (stat.S_ISREG(mode) or stat.S_ISDIR(mode)) or not os.access(path, os.R_OK):
+            raise Failure(f"{name} : ce n'est pas un fichier ou un dossier lisible.")
+        found.append(path)
+    return found
+
+
+def unique_names(paths):
+    used, pairs = set(), []
+    for path in paths:
+        name, count = path.name or "racine", 1
+        while name.casefold() in used:
+            count += 1
+            name = f"{path.stem} ({count}){path.suffix}"
+        used.add(name.casefold())
+        pairs.append((path, name))
+    return pairs
+
+
+# ---------------------------------------------------------------------- restricted Wayland socket
+
+
+class Wayland:
+    """The few requests of the Wayland protocol needed to obtain a restricted socket.
+
+    Programs connected through a wp_security_context do not see the privileged protocols of
+    Hyprland and KWin: screen capture, clipboard managers, virtual keyboards, layer surfaces.
+    """
+
+    def __init__(self, path):
+        self.socket = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.socket.settimeout(5)
+        self.socket.connect(str(path))
+        self.buffer, self.last, self.globals = b"", 1, {}
+
+    def new_id(self):
+        self.last += 1
+        return self.last
+
+    @staticmethod
+    def string(text):
+        raw = text.encode() + b"\0"
+        return struct.pack("=I", len(raw)) + raw + b"\0" * (-len(raw) % 4)
+
+    def send(self, target, opcode, body=b"", descriptors=()):
+        message = struct.pack("=II", target, (len(body) + 8) << 16 | opcode) + body
+        ancillary = [(socket.SOL_SOCKET, socket.SCM_RIGHTS, array.array("i", descriptors))] if descriptors else []
+        self.socket.sendmsg([message], ancillary)
+
+    def events(self):
+        while True:
+            while len(self.buffer) < 8 or len(self.buffer) < struct.unpack_from("=I", self.buffer, 4)[0] >> 16:
+                data = self.socket.recv(65536)
+                if not data:
+                    raise OSError("connection closed")
+                self.buffer += data
+            target, header = struct.unpack_from("=II", self.buffer)
+            body, self.buffer = self.buffer[8:header >> 16], self.buffer[header >> 16:]
+            yield target, header & 0xFFFF, body
+
+    def roundtrip(self, registry=None):
+        callback = self.new_id()
+        self.send(1, 0, struct.pack("=I", callback))
+        for target, opcode, body in self.events():
+            if target == 1 and opcode == 0:
+                raise OSError("protocol error")
+            if target == registry and opcode == 0:
+                name, length = struct.unpack_from("=II", body)
+                self.globals[body[8:8 + length - 1].decode()] = name
+            if target == callback:
+                return
+
+
+def restricted_wayland(directory):
+    """Create directory/wayland-0. Returns what must stay open, or None when there is no support."""
+    display = os.environ.get("WAYLAND_DISPLAY") or "wayland-0"
+    runtime = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    original = Path(runtime, display)
+    if not original.is_socket():
+        raise Failure("Aucune session graphique Wayland : lancez cette commande depuis le bureau.")
+    target = directory / "wayland-0"
+    try:
+        client = Wayland(original)
+        registry = client.new_id()
+        client.send(1, 1, struct.pack("=I", registry))
+        client.roundtrip(registry)
+        name = client.globals.get("wp_security_context_manager_v1")
+        if name is not None:
+            listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            listener.bind(str(target))
+            listener.listen(16)
+            closing, alive = os.pipe()
+            manager, context = client.new_id(), client.new_id()
+            client.send(registry, 0, struct.pack("=I", name) + client.string("wp_security_context_manager_v1") + struct.pack("=II", 1, manager))
+            client.send(manager, 1, struct.pack("=I", context), [listener.fileno(), closing])
+            for opcode, text in ((1, "org.noctis.sandbox"), (2, "noctis-sandbox"), (3, secrets.token_hex(8))):
+                client.send(context, opcode, client.string(text))
+            client.send(context, 4)
+            client.roundtrip()
+            listener.close()
+            os.close(closing)
+            return target, (client, alive)
+    except (OSError, struct.error):
+        target.unlink(missing_ok=True)
+    warn("Votre bureau ne sait pas restreindre l'accès à l'affichage : le programme isolé pourra demander des captures d'écran.")
+    return original, None
+
+
+# ------------------------------------------------------------------------------------ bubblewrap
+
+
+def confinement(display, network=False):
+    """Read-only /usr, nothing of the user's, no capability, no nested user namespace."""
+    command = [
+        tool("bwrap", "bubblewrap"), "--unshare-all", "--die-with-parent", "--new-session", "--cap-drop", "ALL",
+        "--unshare-user", "--disable-userns", "--uid", "1000", "--gid", "1000", "--hostname", "bac-a-sable", "--clearenv",
+        "--ro-bind", "/usr", "/usr", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp",
+        "--tmpfs", "/home", "--dir", "/home/sandbox", "--perms", "0700", "--dir", "/run/user/1000", "--dir", "/var",
+    ]
+    if network:
+        command.append("--share-net")
+    for link in ("/bin", "/sbin", "/lib", "/lib64"):
+        if os.path.islink(link):
+            command += ["--symlink", os.readlink(link), link]
+    for path in ("/etc/fonts", "/etc/ld.so.cache", "/etc/alternatives", "/etc/localtime", "/etc/libreoffice", "/etc/gtk-3.0", "/etc/crypto-policies", "/var/cache/fontconfig"):
+        command += ["--ro-bind-try", path, path]
+    environment = {
+        "PATH": "/usr/bin", "HOME": "/home/sandbox", "XDG_RUNTIME_DIR": "/run/user/1000", "LANG": os.environ.get("LANG", "C.UTF-8"),
+        # No graphics card inside: its driver is the largest way out of a sandbox.
+        "LIBGL_ALWAYS_SOFTWARE": "1", "QT_QUICK_BACKEND": "software", "QT_QPA_PLATFORM": "wayland", "GDK_BACKEND": "wayland",
+        "GSETTINGS_BACKEND": "memory", "NO_AT_BRIDGE": "1",
+    }
+    if display:
+        command += ["--ro-bind", str(display), "/run/user/1000/wayland-0"]
+        environment["WAYLAND_DISPLAY"] = "wayland-0"
+    for name, value in environment.items():
+        command += ["--setenv", name, value]
+    return command
+
+
+def system_call_filter():
+    """Classic BPF program for bwrap --seccomp: refuses the calls that a document viewer never
+    makes and that kernel exploits often need. Everything else stays allowed."""
+    refused = [
+        101, 310, 311,  # ptrace, process_vm_readv, process_vm_writev
+        175, 313, 176, 246, 320,  # modules, kexec
+        321, 298, 323, 103,  # bpf, perf_event_open, userfaultfd, syslog
+        248, 249, 250,  # keyrings
+        165, 166, 155, 272, 308, 303, 304, 428, 429, 430, 431, 432, 433, 442,  # mounts, namespaces, file handles
+        425, 426, 427,  # io_uring
+        163, 167, 168, 169, 179,  # acct, swap, reboot, quotactl
+    ]
+    load, equal, above, test, leave = 0x20, 0x15, 0x35, 0x45, 0x06
+    allow, kill, denied, missing = 0x7FFF0000, 0x80000000, 0x00050001, 0x00050026  # EPERM, ENOSYS
+    program = [(load, 0, 0, 4), (equal, 1, 0, 0xC000003E), (leave, 0, 0, kill),  # x86_64 only
+               (load, 0, 0, 0), (above, 0, 1, 0x40000000), (leave, 0, 0, denied)]  # no x32 calls
+    for number in refused:
+        program += [(equal, 0, 1, number), (leave, 0, 0, denied)]
+    # clone3 hides its flags from the filter: "not implemented" makes libc use clone instead.
+    program += [(equal, 0, 1, 435), (leave, 0, 0, missing)]
+    program += [(equal, 0, 3, 56), (load, 0, 0, 16), (test, 0, 1, 0x10000000), (leave, 0, 0, denied), (leave, 0, 0, allow)]  # CLONE_NEWUSER
+    return b"".join(struct.pack("=HBBI", *line) for line in program)
+
+
+def memory_file(name, content):
+    descriptor = os.memfd_create(name)
+    os.write(descriptor, content)
+    os.lseek(descriptor, 0, os.SEEK_SET)
+    return descriptor
+
+
+def viewer_for(path):
+    extension = path.suffix.lower().lstrip(".")
+    for name, (extensions, _command) in VIEWERS.items():
+        if extension in extensions.split():
+            return name
+    raise Failure(f"{path.name} : ce type de fichier n'a pas de visionneuse en mode léger. Ouvrez-le dans la machine jetable : noctis-sandbox {path.name}")
+
+
+def light(options):
+    paths = inputs(options.files)
+    if not paths:
+        raise Failure("Indiquez au moins un document à ouvrir.")
+    if folders := [path.name for path in paths if path.is_dir()]:
+        raise Failure(f"{folders[0]} : le mode léger n'ouvre que des fichiers.")
+    groups = {}
+    for path in paths:
+        groups.setdefault(options.app or viewer_for(path), []).append(path)
+    for name in groups:
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+-]*", name):
+            raise Failure(f"Nom d'application non valide : {name}")
+        tool(name, name)
+    with workspace() as directory:
+        display, _alive = restricted_wayland(directory)
+        running = []
+        try:
+            for name, group in groups.items():
+                running.append(start_viewer(name, group, display))
+            codes = [process.wait() for process in running]
+        finally:
+            for process in running:
+                stop(process)
+    return 0 if not any(codes) else 1
+
+
+def start_viewer(name, paths, display):
+    command = confinement(display)
+    descriptors = [memory_file("filter", system_call_filter())]
+    command += ["--seccomp", str(descriptors[0])]
+    if name == "libreoffice":
+        descriptors.append(memory_file("profile", OFFICE_PROFILE.encode()))
+        command += ["--file", str(descriptors[1]), "/home/sandbox/.config/libreoffice/4/user/registrymodifications.xcu"]
+    documents = []
+    for path, shown in unique_names(paths):
+        command += ["--ro-bind", str(path), f"/documents/{shown}"]
+        documents.append(f"/documents/{shown}")
+    command += ["--chdir", "/documents", "--remount-ro", "/", "--", *(VIEWERS[name][1] if name in VIEWERS else [name]), *documents]
+    # A crafted file can also try to exhaust the memory: the scope is killed before the session is.
+    if Path(f"/run/user/{os.getuid()}/systemd/private").exists():
+        limit = max(1 << 30, available_memory() // 2)
+        command = [tool("systemd-run", "systemd"), "--user", "--scope", "--collect", "--quiet", "-p", f"MemoryMax={limit}", "-p", "MemorySwapMax=0", "-p", "TasksMax=1024", "--", *command]
+    try:
+        return subprocess.Popen(command, stdin=subprocess.DEVNULL, pass_fds=descriptors, cwd="/")
+    finally:
+        for descriptor in descriptors:
+            os.close(descriptor)
+
+
+def stop(process):
+    if process.poll() is None:
+        process.terminate()
+        try:
+            process.wait(10)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+
+
+# ------------------------------------------------------------------------------- virtual machine
+
+
+def need_kvm():
+    if not os.access("/dev/kvm", os.R_OK | os.W_OK):
+        raise Failure("La virtualisation matérielle est indisponible (/dev/kvm). Activez VT-x, AMD-V ou SVM dans les réglages UEFI de l'ordinateur. Dans une machine virtuelle, activez la virtualisation imbriquée.")
+
+
+def make_iso(target, label, entries):
+    """entries: (source on the host, name on the disc). Nothing is followed out of a folder."""
+    command = [tool("xorriso", "xorriso"), "-no_rc", "-report_about", "SORRY", "-outdev", f"stdio:{target}", "-volid", label, "-joliet", "on", "-follow", "off"]
+    for source, name in entries:
+        command += ["-map", str(source), f"/{name}"]
+    command += ["-uid", "0", "-gid", "0", "-chmod_r", "a+rX,a-w", "/", "--", "-commit", "-end"]
+    result = subprocess.run(command, capture_output=True, text=True, check=False)
+    if result.returncode != 0 or not target.is_file():
+        raise Failure("Le disque virtuel contenant les fichiers n'a pas pu être créé.\n" + result.stderr.strip()[-400:])
+
+
+def machine(directory, display, overlay_base, media, network, memory, processors, console=None):
+    """Command line of one virtual machine, itself confined by bubblewrap."""
+    for name in ("base.qcow2", "resolv.conf"):
+        (directory / name).touch()
+    (directory / "resolv.conf").write_text(f"nameserver {NAT_DNS}\n", encoding="ascii")
+    command = confinement(display, network == "nat")
+    command += ["--dev-bind", "/dev/kvm", "/dev/kvm", "--bind", str(directory), "/vm", "--ro-bind", str(overlay_base), "/vm/base.qcow2",
+                "--ro-bind", str(directory / "resolv.conf"), "/etc/resolv.conf", "--chdir", "/vm", "--",
+                tool("qemu-system-x86_64", "qemu-kvm"), "-name", "Noctis - machine jetable", "-nodefaults", "-no-user-config",
+                "-machine", "q35,accel=kvm,smm=off,vmport=off", "-cpu", "host", "-smp", str(processors), "-m", str(memory),
+                "-sandbox", "on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny", "-no-reboot",
+                "-drive", "file=overlay.qcow2,format=qcow2,if=none,id=disk,cache=unsafe,discard=unmap", "-device", "virtio-blk-pci,drive=disk,bootindex=1",
+                "-drive", f"file={media},format=raw,if=none,id=media,media=cdrom,readonly=on", "-device", "virtio-scsi-pci", "-device", "scsi-cd,drive=media",
+                "-device", "virtio-rng-pci"]
+    if display:
+        command += ["-display", "gtk,gl=off,zoom-to-fit=on,show-menubar=off", "-device", "virtio-vga,xres=1600,yres=900",
+                    "-device", "virtio-keyboard-pci", "-device", "virtio-tablet-pci"]
+    else:
+        command += ["-display", "none"]
+    if console:
+        command += ["-chardev", f"file,id=console,path={console}", "-serial", "chardev:console"]
+    if network != "none":
+        command += ["-netdev", "user,id=net" + (",restrict=on" if network == "isolated" else ""), "-device", "virtio-net-pci,netdev=net,romfile="]
+    if network == "nat":
+        # A private network namespace whose firewall only lets public addresses through.
+        command = [tool("pasta", "passt"), "--config-net", "--ipv4-only", "--no-map-gw", "--dns-forward", NAT_DNS, "--quiet",
+                   "-t", "none", "-u", "none", "-T", "none", "-U", "none", "--", tool("bash", "bash"), str(SHARE / "nat.sh"), NAT_DNS, *command]
+    return command
+
+
+def start_machine(command, directory):
+    # The throwaway disk lives in memory: leave the host enough of it. Beyond the limit the virtual
+    # machine sees a write error (SIGXFSZ stays ignored, as Python set it).
+    limit = max(1 << 30, shutil.disk_usage(directory).free * 6 // 10)
+    return subprocess.Popen([tool("prlimit", "util-linux"), f"--fsize={limit}", "--core=0", "--", *command], stdin=subprocess.DEVNULL, cwd="/", restore_signals=False)
+
+
+def create_overlay(directory, capacity):
+    subprocess.run([tool("qemu-img", "qemu-img"), "create", "-q", "-u", "-f", "qcow2", "-F", "qcow2", "-b", "base.qcow2", str(directory / "overlay.qcow2"), str(capacity)], check=True)
+
+
+def check_memory(megabytes):
+    if available_memory() < (megabytes + 512) << 20:
+        raise Failure(f"Mémoire libre insuffisante ({size(available_memory())}) pour une machine de {megabytes} Mo. Fermez des applications ou réduisez : --memory 2048")
+
+
+def virtual(options):
+    paths = inputs(options.files)
+    need_kvm()
+    base, details = store() / "base.qcow2", read_details()
+    if not details or not base.is_file():
+        raise Failure("L'image de base n'est pas prête. Créez-la une fois, dans un terminal : noctis-sandbox --setup")
+    age = (datetime.date.today() - datetime.date.fromisoformat(details["created"])).days
+    if age > MAX_AGE_DAYS or details["release"] != release():
+        warn(f"L'image de base a {age} jours (Fedora {details['release']}) : renouvelez-la avec noctis-sandbox --setup")
+    if options.net == "nat":
+        warn("Cette machine a accès à Internet : un fichier malveillant pourra communiquer et révéler votre adresse IP.")
+    check_memory(options.memory)
+    with workspace() as directory:
+        volume = sum(entry.stat(follow_symlinks=False).st_size for path in paths for entry in ([path] if path.is_file() else path.rglob("*")))
+        if volume > shutil.disk_usage(directory).free // 2:
+            raise Failure(f"Ces fichiers ({size(volume)}) ne tiennent pas dans {directory.parent}. Choisissez un dossier sur le disque : TMPDIR=/var/tmp noctis-sandbox …")
+        settings = directory / "settings"
+        language = os.environ.get("LANG", "fr_FR.UTF-8")
+        values = keyboard() | ({"LANG": language} if re.fullmatch(r"[A-Za-z0-9_.@-]+", language) else {})
+        settings.write_text("".join(f"{name}={value}\n" for name, value in values.items()), encoding="ascii")
+        make_iso(directory / "files.iso", "NOCTIS_FILES", [(settings, ".noctis-sandbox"), *unique_names(paths)])
+        create_overlay(directory, details["capacity"])
+        display, _alive = restricted_wayland(directory)
+        process = start_machine(machine(directory, display, base, "files.iso", options.net, options.memory, options.cpus), directory)
+        try:
+            code = process.wait()
+        finally:
+            stop(process)
+    if code:
+        raise Failure("La machine virtuelle s'est arrêtée sur une erreur (détails ci-dessus).")
+    return 0
+
+
+# ------------------------------------------------------------------------------------ base image
+
+
+def read_details():
+    with contextlib.suppress(OSError, ValueError):
+        details = json.loads((store() / "base.json").read_text(encoding="utf-8"))
+        if isinstance(details, dict) and {"release", "image", "created", "capacity"} <= set(details):
+            return details
+    return None
+
+
+def fetch(url, target, resume=False):
+    command = [tool("curl", "curl"), "-q", "--fail", "--location", "--proto", "=https", "--proto-redir", "=https", "--tlsv1.2", "--connect-timeout", "30",
+               "--speed-limit", "1024", "--speed-time", "60", "--output", str(target)]
+    command += ["--progress-bar", "--continue-at", "-"] if resume else ["--silent", "--show-error", "--max-filesize", "4194304"]
+    result = subprocess.run([*command, "--", url], check=False)
+    if result.returncode != 0:
+        raise Failure("Téléchargement impossible : vérifiez la connexion et le profil de sécurité.")
+
+
+def signed_checksums(directory, checksums, version):
+    """Content of the CHECKSUM file that the Fedora key of this release really signed."""
+    for key in (f"/usr/share/pki/rpm-gpg/RPM-GPG-KEY-fedora-{version}-primary", f"/etc/pki/rpm-gpg/RPM-GPG-KEY-fedora-{version}-primary"):
+        if os.path.isfile(key):
+            break
+    else:
+        raise Failure(f"La clé de signature de Fedora {version} est absente du système (paquet fedora-gpg-keys).")
+    home = directory / "gnupg"
+    home.mkdir(mode=0o700, exist_ok=True)
+    subprocess.run([tool("gpg", "gnupg2"), "--homedir", str(home), "--batch", "--yes", "--no-options", "--quiet", "--dearmor", "--output", str(home / "fedora.gpg"), key], check=True)
+    result = subprocess.run([tool("gpgv", "gnupg2"), "--homedir", str(home), "--keyring", str(home / "fedora.gpg"), "--output", "-", str(checksums)], capture_output=True, check=False)
+    if result.returncode != 0:
+        raise Failure("La signature de Fedora sur la liste de contrôle n'est pas valable : image refusée.")
+    return result.stdout.decode("utf-8", "replace")
+
+
+def find_image(directory, version):
+    """(name, size, SHA-256) of the cloud image, taken from the signed list only."""
+    address = IMAGES.format(release=version)
+    fetch(address, directory / "index.html")
+    names = re.findall(rf"Fedora-Cloud-{version}-[0-9.]+-x86_64-CHECKSUM", (directory / "index.html").read_text(encoding="utf-8", errors="replace"))
+    if not names:
+        raise Failure(f"Aucune image Fedora Cloud {version} à l'adresse {address}")
+    fetch(address + names[0], directory / "CHECKSUM")
+    listing = signed_checksums(directory, directory / "CHECKSUM", version)
+    image = re.search(rf"^SHA256 \((Fedora-Cloud-Base-Generic-{version}-[0-9.]+\.x86_64\.qcow2)\) = ([0-9a-f]{{64}})$", listing, re.M)
+    if not image:
+        raise Failure("La liste signée ne contient pas l'image attendue.")
+    length = re.search(rf"^# {re.escape(image[1])}: (\d+) bytes$", listing, re.M)
+    return image[1], int(length[1]) if length else 0, image[2]
+
+
+def confirm(question, assume_yes):
+    if assume_yes:
+        return
+    if not sys.stdin.isatty():
+        raise Failure("Confirmation impossible sans terminal : relancez avec --yes.")
+    if input(f"{question} [o/N] ").strip().lower() not in ("o", "oui", "y", "yes"):
+        raise Failure("Annulé.")
+
+
+def prepare_store():
+    directory = store()
+    directory.parent.mkdir(parents=True, exist_ok=True)
+    if not directory.exists():
+        # On Btrfs a subvolume of its own keeps these gigabytes out of the snapshots of /home.
+        done = shutil.which("btrfs") and subprocess.run(["btrfs", "subvolume", "create", str(directory)], capture_output=True, check=False).returncode == 0
+        if not done:
+            directory.mkdir()
+    directory.chmod(0o700)
+    return directory
+
+
+def setup(options):
+    need_kvm()
+    for name, package in (("xorriso", "xorriso"), ("qemu-img", "qemu-img"), ("qemu-system-x86_64", "qemu-kvm"), ("pasta", "passt"), ("nft", "nftables")):
+        tool(name, package)
+    check_memory(3072)
+    directory, version = prepare_store(), release()
+    with workspace() as work:
+        say(f"Recherche de l'image officielle Fedora Cloud {version}…")
+        name, length, digest = find_image(work, version)
+        say(f"Image {name} ({size(length)}), liste de contrôle signée par Fedora : signature valable.")
+        confirm(f"Télécharger cette image puis y installer les visionneuses (environ {size(length + (640 << 20))} en tout, 10 à 20 minutes) ?", options.yes)
+        if shutil.disk_usage(directory).free < 10 << 30:
+            raise Failure(f"Il faut 10 Go libres dans {directory} le temps de la préparation.")
+        for stale in directory.glob("*.part"):
+            if stale.name != f"{digest}.part":
+                stale.unlink()
+        partial = directory / f"{digest}.part"
+        if not partial.exists() or partial.stat().st_size != length:
+            fetch(IMAGES.format(release=version) + name, partial, resume=True)
+        with open(partial, "rb") as handle:
+            if hashlib.file_digest(handle, "sha256").hexdigest() != digest:
+                partial.unlink()
+                raise Failure("L'image téléchargée ne correspond pas à l'empreinte signée : elle a été supprimée.")
+        say("Image vérifiée. Préparation dans une machine virtuelle…")
+        provision(partial, directory, {"release": version, "image": name, "sha256": digest})
+        partial.unlink()
+    say("L'image de base est prête : noctis-sandbox <fichier>")
+    return 0
+
+
+def provision(image, directory, details):
+    """Install the viewers inside a copy of the image, with cloud-init, then compact the result."""
+    nonce = secrets.token_hex(16)
+    language = re.match(r"[a-z]{2,3}", os.environ.get("LANG", ""))
+    packages = GUEST_PACKAGES + [f"glibc-langpack-{language[0] if language else 'fr'}"]
+    # Several gigabytes are written: next to the image, not in memory.
+    work = Path(tempfile.mkdtemp(prefix="setup-", dir=directory))
+    try:
+        (work / "meta-data").write_text(f"instance-id: noctis-{nonce}\nlocal-hostname: bac-a-sable\n", encoding="ascii")
+        user_data = {"ssh_pwauth": False, "disable_root": True, "users": [{"name": "sandbox", "gecos": "Bac à sable", "lock_passwd": True, "shell": "/bin/bash"}],
+                     "runcmd": [["bash", "-c", "mkdir -p /run/noctis && mount -o ro LABEL=CIDATA /run/noctis && exec bash /run/noctis/provision.sh \"$@\"", "noctis", nonce, *packages]]}
+        (work / "user-data").write_text("#cloud-config\n" + json.dumps(user_data), encoding="utf-8")
+        files = [(work / "meta-data", "meta-data"), (work / "user-data", "user-data"), *((item, item.name) for item in sorted((SHARE / "guest").iterdir()))]
+        policies = Path("/etc/firefox/policies/policies.json")
+        if policies.is_file():
+            files.append((policies, "policies.json"))
+        make_iso(work / "seed.iso", "CIDATA", files)
+        create_overlay(work, DISK_SIZE)
+        command = machine(work, None, image, "seed.iso", "nat", 3072, min(4, os.cpu_count() or 1), console="console.log")
+        process = subprocess.Popen(command, stdin=subprocess.DEVNULL, cwd="/")
+        done = threading.Event()
+        try:
+            finished = follow(process, work / "console.log", nonce, done)
+        finally:
+            stop(process)
+            with contextlib.suppress(OSError):
+                shutil.copyfile(work / "console.log", directory / "setup.log")
+        if not finished:
+            raise Failure(f"La préparation a échoué. Journal : {directory / 'setup.log'}")
+        say("Compactage de l'image…")
+        (work / "base.qcow2").unlink()
+        (work / "base.qcow2").symlink_to(image)
+        subprocess.run([tool("qemu-img", "qemu-img"), "convert", "-c", "-O", "qcow2", str(work / "overlay.qcow2"), str(work / "new.qcow2")], check=True, cwd=work)
+        (work / "new.qcow2").chmod(0o400)
+        details |= {"created": datetime.date.today().isoformat(), "capacity": DISK_SIZE, "packages": packages}
+        (work / "base.json").write_text(json.dumps(details, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        os.replace(work / "new.qcow2", directory / "base.qcow2")
+        os.replace(work / "base.json", directory / "base.json")
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def follow(process, log, nonce, done, limit=3600):
+    """Show the steps that the guest writes on its serial console. True when it reported success."""
+    position, rest, finished, start = 0, "", False, time.monotonic()
+    while not done.is_set():
+        ended = process.poll() is not None
+        if log.exists():
+            with open(log, encoding="utf-8", errors="replace") as handle:
+                handle.seek(position)
+                rest += handle.read()
+                position = handle.tell()
+            *lines, rest = rest.split("\n")
+            for line in lines:
+                line = "".join(character for character in line if character.isprintable())
+                if "NOCTIS-STEP " in line:
+                    say("  " + line.split("NOCTIS-STEP ", 1)[1][:100])
+                elif "NOCTIS-FAILED" in line:
+                    return False
+                finished = finished or f"NOCTIS-DONE {nonce}" in line
+        if ended:
+            return finished
+        if time.monotonic() - start > limit:
+            say("  Délai d'une heure dépassé.")
+            return False
+        time.sleep(1)
+    return False
+
+
+def status(_options):
+    details, base = read_details(), store() / "base.qcow2"
+    if details and base.is_file():
+        print(f"Image de base : Fedora {details['release']}, préparée le {details['created']}, {size(base.stat().st_size)}\n  {base}")
+    else:
+        print("Image de base : absente (noctis-sandbox --setup)")
+    print("Virtualisation : " + ("disponible" if os.access("/dev/kvm", os.R_OK | os.W_OK) else "indisponible, voir les réglages UEFI"))
+    missing = [name for name in ("qemu-system-x86_64", "qemu-img", "xorriso", "pasta", "nft", "bwrap") if not shutil.which(name, path="/usr/bin:/usr/sbin")]
+    print("Programmes : " + ("tous présents" if not missing else "manquants : " + ", ".join(missing)))
+    print("Visionneuses du mode léger : " + (", ".join(name for name in VIEWERS if shutil.which(name)) or "aucune"))
+    return 0
+
+
+def remove_image(options):
+    directory = store()
+    if not directory.exists():
+        print("Aucune image à supprimer.")
+        return 0
+    confirm(f"Supprimer l'image de base et {directory} ?", options.yes)
+    for item in directory.iterdir():
+        if item.is_dir() and not item.is_symlink():
+            shutil.rmtree(item)
+        else:
+            item.unlink()
+    directory.rmdir()
+    print("Image supprimée.")
+    return 0
+
+
+# --------------------------------------------------------------------------------- command line
+
+
+def say(text):
+    print(text, flush=True)
+
+
+def warn(text):
+    print(f"noctis-sandbox : {text}", file=sys.stderr, flush=True)
+
+
+def notify(text):
+    """The file manager starts this program without a terminal: errors must be visible."""
+    if not sys.stderr.isatty() and shutil.which("notify-send"):
+        subprocess.run(["notify-send", "--app-name=Noctis", "--icon=security-high", "--", "Bac à sable", text], check=False, capture_output=True, timeout=10)
+
+
+def bounded(low, high):
+    def convert(text):
+        if not text.isdecimal() or not low <= int(text) <= high:
+            raise argparse.ArgumentTypeError(f"nombre entre {low} et {high} attendu")
+        return int(text)
+    return convert
+
+
+class Parser(argparse.ArgumentParser):
+    """argparse speaks English: the messages that a user can meet are translated here."""
+
+    ENGLISH = (
+        (r"unrecognized arguments: (.*)", r"option inconnue : \1"),
+        (r"argument (\S+): expected one argument", r"\1 demande une valeur"),
+        (r"argument (\S+): not allowed with argument (\S+)", r"\1 et \2 ne vont pas ensemble"),
+        (r"argument (\S+): invalid choice: '?([^' ]*)'? \(choose from (.*)\)", r"\1 : « \2 » n'existe pas, choisissez parmi \3"),
+        (r"argument (\S+): (.*)", r"\1 : \2"),
+    )
+
+    def error(self, message):
+        for pattern, french in self.ENGLISH:
+            if found := re.fullmatch(pattern, message, re.S):
+                message = found.expand(french)
+                break
+        self.exit(2, f"noctis-sandbox : {message}\nAide : noctis-sandbox --help\n")
+
+
+def arguments(argv):
+    parser = Parser(prog="noctis-sandbox", description=DESCRIPTION, epilog=EPILOG, formatter_class=argparse.RawDescriptionHelpFormatter,
+                    usage=argparse.SUPPRESS, add_help=False, allow_abbrev=False)
+    parser.add_argument("files", nargs="*", metavar="fichier", help=argparse.SUPPRESS)
+    general = parser.add_argument_group("utilisation : noctis-sandbox [options] [fichier ...]\n\noptions")
+    general.add_argument("-h", "--help", action="help", help="affiche cette aide")
+    mode = general.add_mutually_exclusive_group()
+    mode.add_argument("--light", action="store_true", help="mode léger : bubblewrap au lieu d'une machine virtuelle")
+    mode.add_argument("--setup", action="store_true", help="prépare ou renouvelle l'image de base")
+    mode.add_argument("--status", action="store_true", help="état de l'image et des programmes nécessaires")
+    mode.add_argument("--remove-image", action="store_true", help="supprime l'image de base")
+    general.add_argument("--net", choices=("none", "isolated", "nat"), help="réseau de la machine jetable (none)")
+    general.add_argument("--memory", type=bounded(1024, 65536), metavar="MO", help="mémoire de la machine jetable (4096, ou la moitié de la mémoire)")
+    general.add_argument("--cpus", type=bounded(1, 64), metavar="N", help="processeurs de la machine jetable (la moitié, 4 au plus)")
+    general.add_argument("--app", metavar="NOM", help="avec --light : application à utiliser")
+    general.add_argument("--yes", action="store_true", help="avec --setup ou --remove-image : ne pose pas de question")
+    options = parser.parse_args(argv)
+    managing = options.setup or options.status or options.remove_image
+    if managing and options.files:
+        parser.error("cette option ne prend pas de fichier")
+    if (options.light or managing) and (options.net or options.memory or options.cpus):
+        parser.error("--net, --memory et --cpus ne concernent que la machine jetable")
+    if options.app and not options.light:
+        parser.error("--app demande --light")
+    if options.yes and not (options.setup or options.remove_image):
+        parser.error("--yes ne concerne que --setup et --remove-image")
+    total = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") >> 20
+    options.net = options.net or "none"
+    options.memory = options.memory or max(1024, min(4096, total // 2))
+    options.cpus = min(options.cpus or max(1, min(4, (os.cpu_count() or 2) // 2)), os.cpu_count() or 1)
+    return options
+
+
+def main(argv=None):
+    options = arguments(argv)
+    if os.geteuid() == 0:
+        raise Failure("Lancez cette commande avec votre compte, sans sudo.")
+    # A closed terminal or a logout must remove the temporary disks like Ctrl+C does.
+    for number in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(number, lambda received, _frame: sys.exit(128 + received))
+    os.umask(0o077)
+    action = setup if options.setup else status if options.status else remove_image if options.remove_image else light if options.light else virtual
+    return action(options)
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except Failure as failure:
+        warn(str(failure))
+        notify(str(failure))
+        sys.exit(1)
+    except KeyboardInterrupt:
+        sys.exit(130)
+    except (OSError, subprocess.CalledProcessError) as failure:
+        warn(f"erreur inattendue : {failure}")
+        notify(f"Erreur inattendue : {failure}")
+        sys.exit(1)

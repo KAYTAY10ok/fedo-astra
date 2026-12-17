@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "id": "lutris",
+  "name": "Lutris",
+  "category": "gaming",
+  "category_label": "Jeux",
+  "description": "Lanceur de jeux toutes plateformes, avec scripts d'installation communautaires.",
+  "kind": "dnf",
+  "scope": "system",
+  "packages": [
+    "lutris"
+  ],
+  "source": "Dépôts Fedora déjà activés, paquets signés par Fedora",
+  "size_hint": "560 Mo",
+  "risk": "Les scripts d'installation sont écrits par des joueurs et s'exécutent avec vos droits : lisez-les avant de les lancer.",
+  "homepage": "https://lutris.net"
+}

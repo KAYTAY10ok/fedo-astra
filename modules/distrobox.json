@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "id": "distrobox",
+  "name": "Distrobox",
+  "category": "dev",
+  "category_label": "Développement",
+  "description": "Autres distributions Linux dans des conteneurs Podman, intégrées au bureau.",
+  "kind": "dnf",
+  "scope": "system",
+  "packages": [
+    "distrobox"
+  ],
+  "source": "Dépôts Fedora déjà activés, paquets signés par Fedora",
+  "size_hint": "60 Mo",
+  "risk": "Ce n'est pas une isolation de sécurité : le conteneur accède à tout votre dossier personnel, au bureau et au réseau.",
+  "homepage": "https://distrobox.it"
+}

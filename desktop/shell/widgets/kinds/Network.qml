@@ -11,7 +11,7 @@ MetricTile {
     detail: "Envoi " + Units.rate(SysInfo.netUp)
     history: SysInfo.netDownHistory
     secondHistory: SysInfo.netUpHistory
-    top: 0
+    ceiling: 0
     floor: 1e5
 
     Monitor {

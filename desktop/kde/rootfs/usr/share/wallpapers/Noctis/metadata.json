@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "Wallpaper/Images",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Noctis"
+            }
+        ],
+        "Id": "Noctis",
+        "License": "CC-BY-SA-4.0",
+        "Name": "Noctis Nightfall",
+        "Name[fr]": "Noctis - Tombée de la nuit"
+    }
+}

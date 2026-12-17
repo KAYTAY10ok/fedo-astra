@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "brave",
+  "name": "Brave",
+  "category": "browser",
+  "category_label": "Navigateurs",
+  "description": "Navigateur basé sur Chromium avec blocage des publicités et des traqueurs intégré.",
+  "kind": "repo+dnf",
+  "scope": "system",
+  "packages": [
+    "brave-browser"
+  ],
+  "source": "Dépôt RPM officiel de Brave Software, paquets et métadonnées signés",
+  "size_hint": "165 Mo",
+  "risk": "Logiciel d'une entreprise financée par la publicité : il contient des fonctions de cryptomonnaie, de récompenses et d'IA, et des statistiques d'usage sont actives par défaut. Coupez-les dans Paramètres > Confidentialité et sécurité > Collecte de données.",
+  "homepage": "https://brave.com",
+  "gpg_fingerprint": "DBF1A116C220B8C7164F98230686B78420038257",
+  "repo": {
+    "id": "brave-browser",
+    "name": "Brave Browser",
+    "baseurl": "https://brave-browser-rpm-release.s3.brave.com/$basearch",
+    "gpgkey": "file:///usr/share/noctis/keys/modules/brave.asc",
+    "gpgkey_url": "https://brave-browser-rpm-release.s3.brave.com/brave-core.asc",
+    "fingerprints": [
+      "DBF1A116C220B8C7164F98230686B78420038257",
+      "47D32A74E9A9E013A4B4926C68D513D36A73CD96",
+      "B2A3DCA350E67256740DF904DE4EC67BE4B0DCA0"
+    ],
+    "repo_gpgcheck": true,
+    "includepkgs": [
+      "brave-browser",
+      "brave-keyring"
+    ]
+  }
+}

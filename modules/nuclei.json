@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "id": "nuclei",
+  "name": "Nuclei",
+  "category": "security",
+  "category_label": "Analyse et sécurité",
+  "description": "Analyse de vulnérabilités à partir de modèles communautaires.",
+  "kind": "dnf",
+  "scope": "system",
+  "packages": [
+    "nuclei"
+  ],
+  "source": "Dépôts Fedora déjà activés, paquets signés par Fedora",
+  "size_hint": "35 Mo",
+  "risk": "Envoie des requêtes réelles à la cible. À n'utiliser que sur des systèmes dont vous avez l'autorisation écrite. Télécharge au premier lancement des milliers de modèles écrits par des tiers : relisez ceux que vous exécutez.",
+  "homepage": "https://projectdiscovery.io/nuclei"
+}

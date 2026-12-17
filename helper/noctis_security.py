@@ -594,7 +594,7 @@ class Transition:
 
 
 def ensure_isolated_network():
-    uri = ["virsh", "--connect", "qemu:///system"]
+    uri = ["virsh", "--connect", "network:///system"]
     if ok([*uri, "net-info", ISOLATED_NETWORK], timeout=15):
         return True
     return ok([*uri, "net-define", str(core.path(ISOLATED_NETWORK_XML))], timeout=15)

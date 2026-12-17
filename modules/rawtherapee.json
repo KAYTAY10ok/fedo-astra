@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "id": "rawtherapee",
+  "name": "RawTherapee",
+  "category": "creative",
+  "category_label": "Création",
+  "description": "Développement RAW image par image, sans catalogue.",
+  "kind": "dnf",
+  "scope": "system",
+  "packages": [
+    "rawtherapee"
+  ],
+  "source": "Dépôts Fedora déjà activés, paquets signés par Fedora",
+  "size_hint": "30 Mo",
+  "risk": "Aucun risque particulier connu.",
+  "homepage": "https://www.rawtherapee.com"
+}

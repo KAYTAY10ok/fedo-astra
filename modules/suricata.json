@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "suricata",
+  "name": "Suricata",
+  "category": "security",
+  "category_label": "Analyse et sécurité",
+  "description": "Détection d'intrusion sur le trafic réseau, en direct ou à partir d'une capture.",
+  "kind": "dnf",
+  "scope": "system",
+  "packages": [
+    "suricata"
+  ],
+  "source": "Dépôts Fedora déjà activés, paquets signés par Fedora",
+  "size_hint": "8 Mo",
+  "risk": "Le service n'est pas activé. En écoute permanente, il consomme du processeur et conserve le détail de vos connexions dans /var/log/suricata.",
+  "homepage": "https://suricata.io",
+  "steps": [
+    "Récupérer des règles à jour : sudo suricata-update",
+    "Analyser une capture existante : mkdir rapport && suricata -r capture.pcap -l rapport"
+  ]
+}

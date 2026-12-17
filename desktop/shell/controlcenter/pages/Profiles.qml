@@ -194,7 +194,7 @@ Page {
                         size: 30
                         icon: "edit"
                         tip: "Renommer"
-                        onClicked: prompt.ask("Renommer le profil", "", tile.modelData.name, "Renommer", name => Editor.rename(tile.modelData.id, name, () => Profiles.refresh()))
+                        onClicked: prompt.ask("Renommer le profil", "", tile.modelData.name, "Renommer", name => Cli.noctis(["profile", "rename", tile.modelData.id, name], () => Profiles.refresh(), { title: "Profil non renommé" }))
                     }
 
                     IconButton {
@@ -247,10 +247,7 @@ Page {
         const base = id;
         for (let n = 2; Profiles.list.some(p => p.id === id); n++)
             id = base + "-" + n;
-        Cli.noctis(["profile", "new", id, "--from", source], result => {
-            if (result.ok)
-                Editor.rename(id, name, () => Profiles.refresh());
-        }, { title: "Duplication impossible" });
+        Cli.noctis(["profile", "new", id, "--from", source, "--name", name], () => Profiles.refresh(), { title: "Duplication impossible" });
     }
 
     FilePicker {

@@ -13,12 +13,14 @@ Rectangle {
     readonly property bool active: ModuleJobs.current === module.id
     readonly property bool queued: ModuleJobs.isQueued(module.id)
     readonly property string failure: ModuleJobs.failures[module.id] || ""
-    readonly property var risks: ({
-        low: { text: "Risque faible", color: Theme.ok },
-        medium: { text: "Risque modéré", color: Theme.warning },
-        high: { text: "Risque élevé", color: Theme.danger }
-    })
-    readonly property var risk: risks[module.risk] || (module.risk ? { text: module.risk, color: Theme.warning } : null)
+    readonly property var review: [
+        { label: "Source", value: module.source || "Non précisée" },
+        { label: "Clé ou empreinte de confiance", value: module.anchor || "Aucune empreinte déclarée" },
+        { label: "Éditeur", value: module.unofficial ? "Ce paquet Flathub n'est pas publié par l'auteur du logiciel." : "" },
+        { label: "Paquets", value: module.packages.join(", ") },
+        { label: "Téléchargement", value: String(module.size) },
+        { label: "Risque", value: module.risk }
+    ].filter(f => f.value !== "")
 
     height: body.height + 28
     radius: Theme.radiusCard
@@ -37,18 +39,28 @@ Rectangle {
         spacing: 12
 
         Txt {
-            width: 130
+            width: 150
+            wrapMode: Text.Wrap
             kind: "caption"
             color: Theme.muted
             text: fact.label
         }
 
         Txt {
-            width: fact.width - 142
-            wrapMode: Text.WrapAnywhere
+            width: fact.width - 162
+            wrapMode: Text.Wrap
             size: 11
             lineHeight: 1.15
             text: fact.value
+        }
+    }
+
+    Connections {
+        target: ModuleJobs
+
+        function onFinished(id: string): void {
+            if (id === root.module.id)
+                root.expanded = true;
         }
     }
 
@@ -102,15 +114,9 @@ Rectangle {
                     spacing: 12
 
                     Txt {
-                        visible: root.risk !== null
-                        kind: "caption"
-                        color: root.risk ? root.risk.color : Theme.fgDim
-                        text: root.risk ? root.risk.text : ""
-                    }
-
-                    Txt {
                         visible: text !== ""
                         kind: "caption"
+                        color: Theme.muted
                         text: String(root.module.size)
                     }
 
@@ -118,7 +124,7 @@ Rectangle {
                         kind: "caption"
                         color: link.containsMouse ? Theme.fg : Theme.fgDim
                         font.underline: true
-                        text: root.expanded ? "Masquer les détails" : "Source et confiance"
+                        text: root.expanded ? "Masquer les détails" : root.module.installable ? "Source, confiance et risque" : "Voir la marche à suivre"
 
                         MouseArea {
                             id: link
@@ -138,7 +144,8 @@ Rectangle {
 
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                kind: root.module.installed || root.queued ? "normal" : "primary"
+                visible: root.module.installable
+                icon: root.module.installed || root.queued || root.active ? "" : "download"
                 busy: root.active
                 text: root.active ? (ModuleJobs.verb === "install" ? "Installation" : "Suppression") : root.queued ? "Annuler" : root.module.installed ? "Supprimer" : "Installer"
                 onClicked: {
@@ -147,7 +154,7 @@ Rectangle {
                     else if (root.module.installed)
                         ModuleJobs.start("remove", root.module.id);
                     else
-                        review.show();
+                        consent.show();
                 }
             }
         }
@@ -176,19 +183,27 @@ Rectangle {
             width: parent.width
             spacing: 6
 
-            Fact {
-                label: "Source"
-                value: root.module.source
+            Repeater {
+                model: root.module.installable ? root.review : root.review.filter(f => f.label === "Risque")
+
+                Fact {
+                    required property var modelData
+
+                    label: modelData.label
+                    value: modelData.value
+                }
             }
 
-            Fact {
-                label: "Empreinte de la clé"
-                value: root.module.anchor
-            }
+            Repeater {
+                model: root.module.steps
 
-            Fact {
-                label: "Paquets"
-                value: root.module.packages.join(", ")
+                Fact {
+                    required property string modelData
+                    required property int index
+
+                    label: index === 0 ? "À faire vous-même" : ""
+                    value: modelData
+                }
             }
 
             Btn {
@@ -204,7 +219,7 @@ Rectangle {
 
     // Shown before anything is enabled, as required for third-party sources.
     Sheet {
-        id: review
+        id: consent
 
         title: "Installer « " + root.module.name + " » ?"
         detail: root.module.description
@@ -214,13 +229,13 @@ Rectangle {
             Btn {
                 kind: "ghost"
                 text: "Annuler"
-                onClicked: review.close()
+                onClicked: consent.close()
             },
             Btn {
                 kind: "primary"
                 text: "Installer"
                 onClicked: {
-                    review.close();
+                    consent.close();
                     ModuleJobs.start("install", root.module.id);
                 }
             }
@@ -231,13 +246,7 @@ Rectangle {
             spacing: 10
 
             Repeater {
-                model: [
-                    { label: "Source", value: root.module.source || "Non précisée" },
-                    { label: "Clé de confiance", value: root.module.anchor || "Aucune empreinte déclarée" },
-                    { label: "Paquets", value: root.module.packages.join(", ") },
-                    { label: "Taille", value: String(root.module.size) },
-                    { label: "Risque", value: root.risk ? root.risk.text : "" }
-                ].filter(f => f.value !== "")
+                model: root.review
 
                 Column {
                     id: line
@@ -254,8 +263,9 @@ Rectangle {
 
                     Txt {
                         width: parent.width
-                        wrapMode: Text.WrapAnywhere
+                        wrapMode: Text.Wrap
                         size: 12
+                        lineHeight: 1.15
                         text: line.modelData.value
                     }
                 }

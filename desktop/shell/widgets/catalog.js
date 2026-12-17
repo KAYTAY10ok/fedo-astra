@@ -31,7 +31,7 @@ const KINDS = [
     { id: "storage", file: "Storage", group: 2, name: "Stockage", icon: "disk", size: [300, 150], least: [180, 80] },
     { id: "disk", file: "DiskActivity", group: 2, name: "Activité des disques", icon: "disk", size: [260, 150], least: [160, 80], graph: true },
     { id: "network", file: "Network", group: 2, name: "Débit réseau", icon: "activity", size: [260, 150], least: [160, 80], graph: true },
-    { id: "connections", file: "Connections", group: 2, name: "Connexions actives", icon: "globe", size: [380, 220], least: [260, 100] },
+    { id: "connections", file: "ConnectionsTile", group: 2, name: "Connexions actives", icon: "globe", size: [380, 220], least: [260, 100] },
 
     { id: "firewall", file: "Firewall", group: 3, name: "Pare-feu", icon: "shield", size: [240, 92], least: [160, 64] },
     { id: "vpn", file: "Vpn", group: 3, name: "VPN", icon: "key", size: [240, 92], least: [160, 64] },

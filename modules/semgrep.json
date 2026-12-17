@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "semgrep",
+  "name": "Semgrep",
+  "category": "security",
+  "category_label": "Analyse et sécurité",
+  "description": "Analyse statique de code par motifs, pour une trentaine de langages.",
+  "kind": "pipx",
+  "scope": "user",
+  "packages": [
+    "semgrep"
+  ],
+  "source": "PyPI, version 1.189.0 et toutes ses dépendances figées par SHA-256 (verrou fourni par Noctis)",
+  "size_hint": "90 Mo",
+  "risk": "Noctis désactive l'envoi de statistiques (SEMGREP_SEND_METRICS=off), mais les règles du registre sont téléchargées depuis semgrep.dev : utilisez des règles locales pour rester hors ligne. Version figée : les mises à jour arrivent avec celles de Noctis.",
+  "homepage": "https://semgrep.dev",
+  "version": "1.189.0",
+  "lock": "locks/pylock.semgrep.toml",
+  "command": "semgrep"
+}

@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "id": "xournalpp",
+  "name": "Xournal++",
+  "category": "office",
+  "category_label": "Bureautique",
+  "description": "Notes manuscrites et annotation de PDF, avec stylet.",
+  "kind": "dnf",
+  "scope": "system",
+  "packages": [
+    "xournalpp"
+  ],
+  "source": "Dépôts Fedora déjà activés, paquets signés par Fedora",
+  "size_hint": "175 Mo",
+  "risk": "Entraîne l'installation de composants TeX pour les formules, ce qui explique la taille.",
+  "homepage": "https://xournalpp.github.io"
+}

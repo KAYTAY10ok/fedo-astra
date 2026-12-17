@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "id": "darktable",
+  "name": "darktable",
+  "category": "creative",
+  "category_label": "Création",
+  "description": "Développement et gestion de photos RAW.",
+  "kind": "dnf",
+  "scope": "system",
+  "packages": [
+    "darktable"
+  ],
+  "source": "Dépôts Fedora déjà activés, paquets signés par Fedora",
+  "size_hint": "25 Mo",
+  "risk": "Conserve une base de données de vos photos dans votre dossier personnel.",
+  "homepage": "https://www.darktable.org"
+}

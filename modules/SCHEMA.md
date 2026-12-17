@@ -37,6 +37,7 @@ Categories: `browser` Navigateurs, `communication` Communication, `privacy` Vie 
 | `steps` | array of strings | what the user has to do by hand. `docs`: the whole procedure. Other kinds: show after a successful installation |
 | `reboot` | bool | a reboot is needed after the installation (default `false`) |
 | `conflicts` | array of ids | modules that must be removed first |
+| `requires` | array of strings | Fedora RPM names that the files of an `archive` need and do not declare. Install them first, with a normal `dnf5 install` and its signature checks. They are not part of `packages` |
 
 ## Kinds
 

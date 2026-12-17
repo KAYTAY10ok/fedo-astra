@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "id": "bottles",
+  "name": "Bottles",
+  "category": "gaming",
+  "category_label": "Jeux",
+  "description": "Logiciels et jeux Windows dans des environnements Wine séparés.",
+  "kind": "flatpak",
+  "scope": "user",
+  "packages": [
+    "com.usebottles.bottles"
+  ],
+  "source": "Flathub, dépôt signé, paquet publié par les auteurs du logiciel",
+  "size_hint": "180 Mo, plus environ 600 Mo si l'environnement Flatpak commun n'est pas déjà présent",
+  "risk": "Un programme Windows malveillant reste dangereux sous Wine : n'y ouvrez pas un fichier douteux, utilisez noctis-sandbox.",
+  "homepage": "https://usebottles.com",
+  "gpg_fingerprint": "6E5C05D979C76DAF93C081354184DD4D907A7CAE",
+  "flathub_verified": true
+}

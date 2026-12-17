@@ -1,6 +1,6 @@
 [Plymouth Theme]
 Name=Noctis Minimal
-Description=Static logo and disk passphrase prompt, nothing else is drawn
+Description=Static logo, passphrase prompt and system messages, without animation
 ModuleName=script
 
 [script]

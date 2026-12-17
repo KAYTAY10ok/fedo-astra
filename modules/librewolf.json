@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "librewolf",
+  "name": "LibreWolf",
+  "category": "browser",
+  "category_label": "Navigateurs",
+  "description": "Firefox reconfiguré pour la vie privée : télémétrie retirée, protection contre le pistage maximale, uBlock Origin inclus.",
+  "kind": "repo+dnf",
+  "scope": "system",
+  "packages": [
+    "librewolf"
+  ],
+  "source": "Dépôt RPM officiel de LibreWolf (repo.librewolf.net), paquets et métadonnées signés",
+  "size_hint": "150 Mo",
+  "risk": "Projet de bénévoles : les correctifs de sécurité de Firefox arrivent avec un décalage de quelques heures à quelques jours. Les réglages stricts cassent certains sites, et les cookies sont effacés à la fermeture.",
+  "homepage": "https://librewolf.net",
+  "gpg_fingerprint": "662E3CDD6FE329002D0CA5BB40339DD82B12EF16",
+  "repo": {
+    "id": "librewolf",
+    "name": "LibreWolf",
+    "baseurl": "https://repo.librewolf.net",
+    "gpgkey": "file:///usr/share/noctis/keys/modules/librewolf.asc",
+    "gpgkey_url": "https://repo.librewolf.net/pubkey.gpg",
+    "fingerprints": [
+      "662E3CDD6FE329002D0CA5BB40339DD82B12EF16"
+    ],
+    "repo_gpgcheck": true,
+    "includepkgs": [
+      "librewolf"
+    ]
+  }
+}

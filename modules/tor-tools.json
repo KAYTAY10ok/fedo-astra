@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "tor-tools",
+  "name": "Outils Tor en ligne de commande",
+  "category": "privacy",
+  "category_label": "Vie privée",
+  "description": "Démon Tor local avec torsocks et proxychains-ng, pour faire passer un programme précis par le réseau Tor.",
+  "kind": "dnf",
+  "scope": "system",
+  "packages": [
+    "tor",
+    "torsocks",
+    "proxychains-ng"
+  ],
+  "source": "Dépôts Fedora déjà activés, paquets signés par Fedora",
+  "size_hint": "5 Mo",
+  "risk": "Pour naviguer, utilisez le navigateur Tor, déjà présent. Torsocks ne protège pas les programmes statiques ni ceux qui utilisent UDP, et un programme identifiable reste identifiable derrière Tor.",
+  "homepage": "https://www.torproject.org",
+  "steps": [
+    "Démarrer Tor jusqu'à l'arrêt de la machine : sudo systemctl start tor",
+    "Vérifier : torsocks curl https://check.torproject.org/api/ip",
+    "Le service n'est pas activé au démarrage ; pour qu'il le soit : sudo systemctl enable tor"
+  ]
+}

@@ -385,8 +385,10 @@ def vpn_connections():
     for directory in KEYFILE_DIRECTORIES:
         for source in sorted(core.path(directory).glob("*.nmconnection")):
             connection = parse_connection(source)
-            if connection and connection["uuid"] not in seen:
-                seen.add(connection["uuid"])
+            # A keyfile written by hand may have no uuid: NetworkManager derives one from its path.
+            identity = connection and (connection["uuid"] or str(source))
+            if connection and identity not in seen:
+                seen.add(identity)
                 found.append(connection)
     for source in sorted(core.path("/etc/wireguard").glob("*.conf")):
         found.append(_wg_quick(source))

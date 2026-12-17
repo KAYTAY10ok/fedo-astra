@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "id": "steam",
+  "name": "Steam",
+  "category": "gaming",
+  "category_label": "Jeux",
+  "description": "Boutique et bibliothèque de jeux de Valve, avec Proton pour les jeux Windows.",
+  "kind": "repo+dnf",
+  "scope": "system",
+  "packages": [
+    "steam"
+  ],
+  "source": "RPM Fusion « nonfree », paquets signés ; Steam se met ensuite à jour lui-même depuis les serveurs de Valve",
+  "size_hint": "200 Mo, puis environ 1 Go au premier lancement",
+  "risk": "Logiciel propriétaire qui ajoute environ 200 paquets, surtout 32 bits. Compte obligatoire ; Steam enregistre vos habitudes de jeu. Certains jeux avec anti-triche refusent Linux.",
+  "homepage": "https://store.steampowered.com",
+  "gpg_fingerprint": "79BDB88F9BBF73910FD4095B6A2AF96194843C65",
+  "repo": {
+    "id": "rpmfusion-nonfree",
+    "name": "RPM Fusion nonfree",
+    "baseurl": "https://download1.rpmfusion.org/nonfree/fedora/releases/$releasever/Everything/$basearch/os/",
+    "gpgkey": "file:///usr/share/noctis/keys/modules/rpmfusion-nonfree.asc",
+    "gpgkey_url": "https://download1.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-45.noarch.rpm",
+    "fingerprints": [
+      "79BDB88F9BBF73910FD4095B6A2AF96194843C65"
+    ],
+    "repo_gpgcheck": false
+  },
+  "extra_repos": [
+    {
+      "id": "rpmfusion-nonfree-updates",
+      "name": "RPM Fusion nonfree (mises à jour)",
+      "baseurl": "https://download1.rpmfusion.org/nonfree/fedora/updates/$releasever/$basearch/",
+      "gpgkey": "file:///usr/share/noctis/keys/modules/rpmfusion-nonfree.asc",
+      "gpgkey_url": "https://download1.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-45.noarch.rpm",
+      "fingerprints": [
+        "79BDB88F9BBF73910FD4095B6A2AF96194843C65"
+      ],
+      "repo_gpgcheck": false
+    },
+    {
+      "id": "rpmfusion-free",
+      "name": "RPM Fusion free",
+      "baseurl": "https://download1.rpmfusion.org/free/fedora/releases/$releasever/Everything/$basearch/os/",
+      "gpgkey": "file:///usr/share/noctis/keys/modules/rpmfusion-free.asc",
+      "gpgkey_url": "https://download1.rpmfusion.org/free/fedora/rpmfusion-free-release-45.noarch.rpm",
+      "fingerprints": [
+        "E9A491A3DE247814E7E067EAE06F8ECDD651FF2E"
+      ],
+      "repo_gpgcheck": false
+    },
+    {
+      "id": "rpmfusion-free-updates",
+      "name": "RPM Fusion free (mises à jour)",
+      "baseurl": "https://download1.rpmfusion.org/free/fedora/updates/$releasever/$basearch/",
+      "gpgkey": "file:///usr/share/noctis/keys/modules/rpmfusion-free.asc",
+      "gpgkey_url": "https://download1.rpmfusion.org/free/fedora/rpmfusion-free-release-45.noarch.rpm",
+      "fingerprints": [
+        "E9A491A3DE247814E7E067EAE06F8ECDD651FF2E"
+      ],
+      "repo_gpgcheck": false
+    }
+  ]
+}

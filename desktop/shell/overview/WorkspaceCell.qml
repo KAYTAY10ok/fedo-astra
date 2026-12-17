@@ -38,7 +38,10 @@ Item {
             anchors.fill: parent
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
-            onEntered: root.view.keyIndex = root.index
+            onPositionChanged: mouse => {
+                if (root.view.pointer.moved(area, mouse))
+                    root.view.keyIndex = root.index;
+            }
             onClicked: root.view.go(root.workspaceId)
         }
 

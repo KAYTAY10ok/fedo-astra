@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "id": "element",
+  "name": "Element",
+  "category": "communication",
+  "category_label": "Communication",
+  "description": "Client du réseau de messagerie décentralisé Matrix, avec chiffrement de bout en bout.",
+  "kind": "flatpak",
+  "scope": "user",
+  "packages": [
+    "im.riot.Riot"
+  ],
+  "source": "Flathub, dépôt signé, paquet maintenu par des bénévoles et non par l'éditeur",
+  "size_hint": "190 Mo, plus environ 600 Mo si l'environnement Flatpak commun n'est pas déjà présent",
+  "risk": "Le serveur Matrix choisi voit toujours qui parle à qui et quand, même lorsque le contenu est chiffré.",
+  "homepage": "https://element.io",
+  "gpg_fingerprint": "6E5C05D979C76DAF93C081354184DD4D907A7CAE",
+  "flathub_verified": false
+}

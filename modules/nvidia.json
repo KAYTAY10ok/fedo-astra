@@ -1,0 +1,76 @@
+{
+  "schema": 1,
+  "id": "nvidia",
+  "name": "Pilote NVIDIA",
+  "category": "hardware",
+  "category_label": "Matériel",
+  "description": "Pilote propriétaire NVIDIA avec CUDA et décodage vidéo, recompilé à chaque nouveau noyau.",
+  "kind": "repo+dnf",
+  "scope": "system",
+  "packages": [
+    "akmod-nvidia",
+    "xorg-x11-drv-nvidia-cuda",
+    "xorg-x11-drv-nvidia-power",
+    "libva-nvidia-driver"
+  ],
+  "source": "RPM Fusion « nonfree », paquets signés ; le dépôt ne signe pas ses métadonnées",
+  "size_hint": "460 Mo",
+  "risk": "Code propriétaire dans le noyau. Uniquement pour les cartes récentes (GTX 16 et RTX) : les GTX 900 et 10 demandent akmod-nvidia-580xx, à installer à la main. Avec Secure Boot, le pilote ne se charge qu'après l'enregistrement de votre clé de signature, décrit dans les étapes : ne désactivez pas Secure Boot. Le premier démarrage après une mise à jour du noyau est plus long.",
+  "homepage": "https://rpmfusion.org/Howto/NVIDIA",
+  "gpg_fingerprint": "79BDB88F9BBF73910FD4095B6A2AF96194843C65",
+  "reboot": true,
+  "repo": {
+    "id": "rpmfusion-nonfree",
+    "name": "RPM Fusion nonfree",
+    "baseurl": "https://download1.rpmfusion.org/nonfree/fedora/releases/$releasever/Everything/$basearch/os/",
+    "gpgkey": "file:///usr/share/noctis/keys/modules/rpmfusion-nonfree.asc",
+    "gpgkey_url": "https://download1.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-45.noarch.rpm",
+    "fingerprints": [
+      "79BDB88F9BBF73910FD4095B6A2AF96194843C65"
+    ],
+    "repo_gpgcheck": false
+  },
+  "extra_repos": [
+    {
+      "id": "rpmfusion-nonfree-updates",
+      "name": "RPM Fusion nonfree (mises à jour)",
+      "baseurl": "https://download1.rpmfusion.org/nonfree/fedora/updates/$releasever/$basearch/",
+      "gpgkey": "file:///usr/share/noctis/keys/modules/rpmfusion-nonfree.asc",
+      "gpgkey_url": "https://download1.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-45.noarch.rpm",
+      "fingerprints": [
+        "79BDB88F9BBF73910FD4095B6A2AF96194843C65"
+      ],
+      "repo_gpgcheck": false
+    },
+    {
+      "id": "rpmfusion-free",
+      "name": "RPM Fusion free",
+      "baseurl": "https://download1.rpmfusion.org/free/fedora/releases/$releasever/Everything/$basearch/os/",
+      "gpgkey": "file:///usr/share/noctis/keys/modules/rpmfusion-free.asc",
+      "gpgkey_url": "https://download1.rpmfusion.org/free/fedora/rpmfusion-free-release-45.noarch.rpm",
+      "fingerprints": [
+        "E9A491A3DE247814E7E067EAE06F8ECDD651FF2E"
+      ],
+      "repo_gpgcheck": false
+    },
+    {
+      "id": "rpmfusion-free-updates",
+      "name": "RPM Fusion free (mises à jour)",
+      "baseurl": "https://download1.rpmfusion.org/free/fedora/updates/$releasever/$basearch/",
+      "gpgkey": "file:///usr/share/noctis/keys/modules/rpmfusion-free.asc",
+      "gpgkey_url": "https://download1.rpmfusion.org/free/fedora/rpmfusion-free-release-45.noarch.rpm",
+      "fingerprints": [
+        "E9A491A3DE247814E7E067EAE06F8ECDD651FF2E"
+      ],
+      "repo_gpgcheck": false
+    }
+  ],
+  "steps": [
+    "Secure Boot est-il actif ? mokutil --sb-state. S'il est désactivé, passez directement à la dernière étape.",
+    "Créez la clé de signature propre à cette machine, si elle n'existe pas déjà : sudo kmodgenca -a",
+    "Demandez son enregistrement et choisissez un mot de passe à usage unique : sudo mokutil --import /etc/pki/akmods/certs/public_key.der",
+    "Recompilez le pilote avec cette clé : sudo akmods --force --rebuild",
+    "Redémarrez. Sur l'écran bleu « MOK management » : Enroll MOK > Continue > Yes, saisissez ce mot de passe, puis Reboot.",
+    "Attendez la fin de la compilation avant de redémarrer : modinfo -F version nvidia doit afficher un numéro. Après le redémarrage, vérifiez avec nvidia-smi. Si l'écran reste noir, ouvrez une console (Ctrl+Alt+F3) et lancez noctis module remove nvidia pour revenir au pilote libre."
+  ]
+}

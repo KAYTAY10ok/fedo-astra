@@ -234,6 +234,10 @@ class Files(unittest.TestCase):
         for file in (HYPR / "bin").iterdir():
             self.assertEqual(subprocess.run(["bash", "-n", file], capture_output=True, text=True).stderr, "", file.name)
 
+    def test_cava_uses_an_input_that_fedora_builds(self):
+        for file in (THEMES / "templates/cava.conf", SKEL / ".config/cava/config"):
+            self.assertIn("\nmethod = pulse\n", file.read_text("utf-8"), str(file))
+
     def test_every_template_renders(self):
         directory = THEMES / "templates"
         manifest = json.loads((directory / "manifest.json").read_text("utf-8"))

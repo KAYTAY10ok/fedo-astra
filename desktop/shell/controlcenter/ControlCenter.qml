@@ -36,7 +36,7 @@ FloatingWindow {
         id: frame
 
         anchors.fill: parent
-        color: Theme.alpha(Theme.bg, Math.max(0.72, Prefs.get("panelOpacity")))
+        color: Theme.alpha(Theme.bg, Math.max(0.84, Theme.panelOpacity))
 
         Item {
             id: nav
@@ -118,9 +118,26 @@ FloatingWindow {
                             id: entry
 
                             required property var modelData
+                            readonly property bool current: modelData.id === root.page.id
+
+                            // Brings the entry of a page opened from elsewhere into view.
+                            function reveal(): void {
+                                if (y < list.contentY)
+                                    list.contentY = y;
+                                else if (y + height > list.contentY + list.height)
+                                    list.contentY = Math.min(y + height - list.height + 12, Math.max(0, list.contentHeight - list.height));
+                            }
 
                             width: parent.width
                             spacing: 2
+                            onCurrentChanged: {
+                                if (current)
+                                    Qt.callLater(reveal);
+                            }
+                            Component.onCompleted: {
+                                if (current)
+                                    Qt.callLater(reveal);
+                            }
 
                             Txt {
                                 visible: entry.modelData.first
@@ -139,7 +156,7 @@ FloatingWindow {
                                 iconColor: selected ? Theme.fg : Theme.fgDim
                                 title: entry.modelData.title
                                 detail: entry.modelData.setting
-                                selected: entry.modelData.id === root.page.id
+                                selected: entry.current
                                 onClicked: root.go(entry.modelData.id)
                             }
                         }

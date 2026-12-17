@@ -11,7 +11,9 @@ declare -A glyphs=(
 
 restore() { printf '\e[?25h\e[?1049l'; }
 trap 'restore; exit 0' EXIT INT TERM HUP
-# An empty handler is enough: the signal interrupts "read", and the loop draws again.
+# An empty handler is enough: the signal interrupts "read", and the loop draws again. Bash only
+# lets a trapped signal end "read" in POSIX mode.
+set -o posix
 trap ':' WINCH
 printf '\e[?1049h\e[?25l'
 shopt -s checkwinsize

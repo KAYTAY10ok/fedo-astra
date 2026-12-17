@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "linux-wallpaperengine",
+  "name": "Fonds d'écran Wallpaper Engine",
+  "category": "desktop",
+  "category_label": "Bureau",
+  "description": "Lecture sous Linux d'une partie des fonds animés de Wallpaper Engine (Steam).",
+  "kind": "docs",
+  "scope": "none",
+  "packages": [],
+  "source": "Code source du projet linux-wallpaperengine, non affilié à Wallpaper Engine ; aucune version empaquetée ni signée",
+  "size_hint": "quelques centaines de Mo à compiler",
+  "risk": "Procédure manuelle et prise en charge partielle : une partie des fonds de type « scène » et « web » s'affiche mal ou pas du tout. Un fond de l'atelier Steam peut contenir du code d'auteurs inconnus. Noctis lit déjà les vidéos et les images animées sans cet outil.",
+  "homepage": "https://github.com/Almamu/linux-wallpaperengine",
+  "steps": [
+    "Il faut posséder Wallpaper Engine sur Steam (module steam) et l'installer une fois pour récupérer ses fichiers.",
+    "Pour un fond de type « vidéo », cet outil est inutile : le fichier .mp4 se trouve dans steamapps/workshop/content/431960/ et s'applique avec noctis wallpaper set <fichier>.",
+    "Pour une scène, suivez les instructions de compilation de https://github.com/Almamu/linux-wallpaperengine, de préférence dans un conteneur Toolbox pour ne pas encombrer le système.",
+    "Essai dans une fenêtre, sans toucher au bureau : linux-wallpaperengine --window 0x0x1280x720 <identifiant-du-fond>",
+    "Noctis ne gère pas ce programme : lancez noctis wallpaper pause avant de l'utiliser sur tout l'écran."
+  ]
+}

@@ -1,7 +1,7 @@
 [Unit]
 Description=Update the VPN servers known to the Noctis kill switch
 Documentation=file:///usr/share/doc/noctis/CONTRACTS.md
-After=NetworkManager.service
+After=NetworkManager.service noctis-security-late.service
 
 [Service]
 Type=oneshot

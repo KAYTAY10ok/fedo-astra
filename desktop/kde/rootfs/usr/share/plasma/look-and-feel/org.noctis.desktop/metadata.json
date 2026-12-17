@@ -1,0 +1,17 @@
+{
+    "KPackageStructure": "Plasma/LookAndFeel",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Noctis"
+            }
+        ],
+        "Category": "",
+        "Description": "Dark monochrome look of Noctis",
+        "Description[fr]": "Apparence sombre et monochrome de Noctis",
+        "Id": "org.noctis.desktop",
+        "License": "GPL-3.0-or-later",
+        "Name": "Noctis",
+        "Name[fr]": "Noctis"
+    }
+}

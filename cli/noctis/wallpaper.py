@@ -11,7 +11,7 @@ import socket
 import time
 from pathlib import Path
 
-from . import hypr, media, paths, state, util
+from . import hypr, media, paths, util
 from .errors import NoctisError, UsageError
 
 MONITOR = re.compile(r"[A-Za-z0-9 ._-]{1,64}")

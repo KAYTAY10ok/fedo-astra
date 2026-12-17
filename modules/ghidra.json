@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "ghidra",
+  "name": "Ghidra",
+  "category": "security",
+  "category_label": "Analyse et sécurité",
+  "description": "Suite de rétro-ingénierie : désassembleur, décompilateur et analyse de binaires.",
+  "kind": "archive",
+  "scope": "system",
+  "packages": [
+    "java-25-openjdk-devel"
+  ],
+  "source": "Archive officielle de la version 12.2 sur GitHub (National Security Agency), figée par SHA-256, et Java de Fedora",
+  "size_hint": "570 Mo, plus 70 Mo pour Java",
+  "risk": "L'archive n'est pas signée : l'empreinte SHA-256 publiée avec la version est la seule garantie. Aucune mise à jour automatique. Un fichier hostile peut viser l'analyseur lui-même : examinez-le d'abord dans une machine jetable (noctis-sandbox).",
+  "homepage": "https://github.com/NationalSecurityAgency/ghidra",
+  "version": "12.2",
+  "format": "zip",
+  "url": "https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_12.2_build/ghidra_12.2_PUBLIC_20261016.zip",
+  "sha256": "2c2cd776db3c1f6a097ba418922378ac3649cadd5e844a6f5f088ae628a7be67",
+  "install_dir": "/opt/noctis/ghidra",
+  "exec": "ghidraRun",
+  "steps": [
+    "Ghidra apparaît dans le lanceur d'applications ; en ligne de commande : /opt/noctis/ghidra/ghidraRun"
+  ]
+}

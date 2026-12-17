@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "volatility3",
+  "name": "Volatility 3",
+  "category": "security",
+  "category_label": "Analyse et sécurité",
+  "description": "Analyse d'images de la mémoire vive (Windows, Linux, macOS).",
+  "kind": "pipx",
+  "scope": "user",
+  "packages": [
+    "volatility3"
+  ],
+  "source": "PyPI, version 2.28.2 et toutes ses dépendances figées par SHA-256 (verrou fourni par Noctis)",
+  "size_hint": "2 Mo",
+  "risk": "Télécharge à la demande les symboles Windows depuis les serveurs de Microsoft (option --offline pour l'interdire). Version figée : les mises à jour arrivent avec celles de Noctis.",
+  "homepage": "https://github.com/volatilityfoundation/volatility3",
+  "version": "2.28.2",
+  "lock": "locks/pylock.volatility3.toml",
+  "command": "vol"
+}

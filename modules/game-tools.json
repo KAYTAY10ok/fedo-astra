@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "game-tools",
+  "name": "GameMode, MangoHud et Gamescope",
+  "category": "gaming",
+  "category_label": "Jeux",
+  "description": "Optimisation temporaire, affichage des performances et compositeur dédié au jeu.",
+  "kind": "dnf",
+  "scope": "system",
+  "packages": [
+    "gamemode",
+    "mangohud",
+    "gamescope"
+  ],
+  "source": "Dépôts Fedora déjà activés, paquets signés par Fedora",
+  "size_hint": "95 Mo",
+  "risk": "GameMode modifie la fréquence du processeur le temps du jeu. MangoHud s'injecte dans le jeu, ce que certains systèmes anti-triche refusent.",
+  "homepage": "https://github.com/FeralInteractive/gamemode",
+  "steps": [
+    "Options de lancement Steam : gamemoderun mangohud %command%"
+  ]
+}

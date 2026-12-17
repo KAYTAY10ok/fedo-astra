@@ -14,11 +14,14 @@ def _cache():
 
 
 def _json(command, timeout=300):
-    """Output of a dnf5 command as JSON. Empty output means "nothing to report"."""
+    """Output of a dnf5 command as JSON. Empty output means "nothing to report", unless the command
+    failed (check-upgrade answers 100 when there is something to install)."""
     result = util.run(command, timeout=timeout)
     if result.returncode == 127:
         raise NoctisError("dnf5 n'est pas installé.")
     text = result.stdout.strip()
+    if not text and result.returncode not in (0, 100):
+        _fail(result)
     try:
         return json.loads(text) if text else None
     except ValueError:
@@ -53,7 +56,10 @@ def flatpaks():
 
 
 def reboot_required():
-    document = _json(["dnf5", "-C", "-q", "needs-restarting", "--json"], 60) if util.have("dnf5") else None
+    try:
+        document = _json(["dnf5", "-C", "-q", "needs-restarting", "--json"], 60)
+    except NoctisError:
+        return False
     return any(isinstance(row, dict) and row.get("reboot_required") is True for row in document) if isinstance(document, list) else False
 
 

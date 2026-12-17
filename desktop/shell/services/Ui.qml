@@ -52,7 +52,15 @@ Singleton {
         if (page)
             settingsPage = page;
         close();
+        editWidgets = false;
         settingsOpen = true;
+    }
+
+    function openWelcome(): void {
+        close();
+        settingsOpen = false;
+        editWidgets = false;
+        welcomeOpen = true;
     }
 
     function editDesktopWidgets(): void {

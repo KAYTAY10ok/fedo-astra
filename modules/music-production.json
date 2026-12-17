@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "id": "music-production",
+  "name": "Ardour et LMMS",
+  "category": "creative",
+  "category_label": "Création",
+  "description": "Enregistrement, mixage et composition musicale.",
+  "kind": "dnf",
+  "scope": "system",
+  "packages": [
+    "ardour9",
+    "lmms"
+  ],
+  "source": "Dépôts Fedora déjà activés, paquets signés par Fedora",
+  "size_hint": "80 Mo",
+  "risk": "Les greffons audio s'exécutent dans l'application avec vos droits : évitez ceux d'origine inconnue.",
+  "homepage": "https://ardour.org"
+}

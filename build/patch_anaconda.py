@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
-"""Create the Anaconda updates tree: signature enforcement, assistant and trusted keys.
+"""Create the Anaconda updates tree: signature enforcement, assistant, trusted keys and artwork.
 
 Usage: patch_anaconda.py <stage2 root> <output tree> <repo root>
 
-Only dnf_manager.py is modified. Each replacement must match exactly once, so a new
+In the installer's code, only dnf_manager.py is modified. Each replacement must match exactly once, so a new
 Anaconda version makes the build fail instead of silently losing the verification.
 """
 import compileall
 import glob
 import os
 import shutil
+import subprocess
 import sys
 
 REPLACEMENTS = [
@@ -22,6 +23,22 @@ REPLACEMENTS = [
      "            noctis_verify.verify_transaction(base, transaction, log)\n"
      "            result = transaction.run()\n"),
 ]
+
+
+def artwork(out, repo):
+    """Replace the distribution artwork (a remix must not carry the Fedora logo) and use dark widgets."""
+    pixmaps = os.path.join(out, "usr/share/anaconda/pixmaps")
+    os.makedirs(pixmaps)
+    os.makedirs(os.path.join(out, "etc/gtk-3.0"))
+    shutil.copy(os.path.join(repo, "installer/anaconda/noctis.css"), os.path.join(pixmaps, "fedora.css"))
+    shutil.copy(os.path.join(repo, "installer/anaconda/settings.ini"), os.path.join(out, "etc/gtk-3.0"))
+    logo = os.path.join(repo, "branding/logo/noctis-lockup-light.svg")
+    subprocess.run(["rsvg-convert", "-w", "150", "-h", "150", "--keep-aspect-ratio", logo,
+                    "-o", os.path.join(pixmaps, "sidebar-logo.png")], check=True)
+    subprocess.run(["magick", "-size", "406x767", "gradient:#050506-#17171a", "-strip",
+                    os.path.join(pixmaps, "sidebar-bg.png")], check=True)
+    subprocess.run(["magick", "-size", "8x132", "xc:#050506", "-strip", os.path.join(pixmaps, "topbar-bg.png")],
+                   check=True)
 
 
 def main(stage2, out, repo):
@@ -49,6 +66,7 @@ def main(stage2, out, repo):
     shutil.copytree(os.path.join(repo, "installer/keys"), os.path.join(share, "keys"))
     shutil.copytree(os.path.join(repo, "installer/assistant"), os.path.join(share, "assistant"),
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    artwork(out, repo)
     if not compileall.compile_dir(out, quiet=1, legacy=False):
         sys.exit("syntax error in the updates tree")
     for cache in glob.glob(os.path.join(out, "**/__pycache__"), recursive=True):

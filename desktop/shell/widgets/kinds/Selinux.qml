@@ -7,6 +7,6 @@ StatusTile {
 
     symbol: !Security.known ? "shield" : enforcing ? "shield-lock" : "shield-alert"
     name: "SELinux"
-    state: !Security.known ? "État inconnu" : enforcing ? "Appliqué" : Security.state.selinux === "permissive" ? "Permissif : non appliqué" : "Désactivé"
+    status: !Security.known ? "État inconnu" : enforcing ? "Appliqué" : Security.state.selinux === "permissive" ? "Permissif : non appliqué" : "Désactivé"
     tone: !Security.known ? Theme.fgDim : enforcing ? Theme.fg : Theme.danger
 }

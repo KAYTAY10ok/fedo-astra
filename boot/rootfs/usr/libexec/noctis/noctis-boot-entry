@@ -75,7 +75,17 @@ if [ -f (\$noctis_boot)$linux ]; then
     set root=\$noctis_boot
     linux (\$root)$linux $options $extra
 EOF
-  ((${#initrd[@]} == 0)) || echo "    initrd ${initrd[*]/#/(\$root)}"
+  # An entry may end its initrd line with \$tuned_initrd, which is usually empty.
+  local item images=
+  echo "    set noctis_initrd="
+  for item in "${initrd[@]}"; do
+    if [[ "$item" == \$* ]]; then
+      echo "    if [ -n \"$item\" ]; then set noctis_initrd=\"\$noctis_initrd (\$root)$item\"; fi"
+    else
+      images+=" (\$root)$item"
+    fi
+  done
+  [[ -z "$images" ]] || echo "    initrd$images \$noctis_initrd"
   printf '  }\nfi\n'
 }
 

@@ -3,7 +3,7 @@ import os
 import shutil
 from pathlib import Path
 
-from . import backup, engine, hypr, paths, profiles, state, util
+from . import backup, engine, hypr, paths, profiles, state, theme, util
 from .errors import NoctisError, UsageError
 
 # Files that belong to the user and that "reset" brings back from /etc/skel.
@@ -13,7 +13,7 @@ SKELETON = {
     "kitty": ("kitty",), "btop": ("btop",), "cava": ("cava",), "fastfetch": ("fastfetch",), "rofi": ("rofi",),
     "gtk": ("gtk-3.0", "gtk-4.0"), "qt": ("qt6ct",),
 }
-STATE = {"theme": "theme", "wallpaper": "wallpaper", "shell": "session"}
+STATE = {"theme": ("theme", "look"), "wallpaper": ("wallpaper",), "shell": ("session",)}
 COMPONENTS = ("theme", "wallpaper", "shell", *SKELETON, "all")
 
 
@@ -90,8 +90,10 @@ def reset(component):
         files, copies = [], []
         document = state.load()
         for name in chosen:
-            if name in STATE:
-                document.pop(STATE[name], None)
+            for key in STATE.get(name, ()):
+                document.pop(key, None)
+            if name == "theme":
+                theme.forget_applied()
             if name in SKELETON:
                 copy = _keep_copy(name)
                 copies += [paths.display(copy)] if copy else []

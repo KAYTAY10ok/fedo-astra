@@ -7,6 +7,6 @@ StatusTile {
 
     symbol: !Security.known ? "shield" : on ? "shield-check" : "shield-off"
     name: "Pare-feu"
-    state: Security.cut ? "Tout est coupé" : !Security.known ? "État inconnu" : on ? "Actif" : "Inactif"
+    status: Security.cut ? "Tout est coupé" : !Security.known ? "État inconnu" : on ? "Actif" : "Inactif"
     tone: !Security.known ? Theme.fgDim : on ? Theme.fg : Theme.danger
 }

@@ -22,6 +22,9 @@ Singleton {
     // id -> error text of the last failed action
     property var failures: ({})
 
+    // Emitted when a module leaves something for the user to do by hand.
+    signal finished(string id)
+
     function refresh(): void {
         Cli.noctis(["module", "list"], result => {
             error = result.ok ? "" : result.error;
@@ -32,7 +35,7 @@ Singleton {
             list = raw.map(m => ({
                 id: m.id,
                 name: m.name || m.id,
-                category: m.category || "Autres",
+                category: m.category_label || m.category || "Autres",
                 description: m.description || "",
                 kind: m.kind || "dnf",
                 source: m.source || "",
@@ -41,6 +44,12 @@ Singleton {
                 size: m.size_hint || m.size || "",
                 risk: m.risk || "",
                 homepage: m.homepage || "",
+                steps: m.steps || [],
+                conflicts: m.conflicts || [],
+                // "docs" entries explain a manual procedure: there is nothing to install.
+                installable: m.installable !== false && m.kind !== "docs",
+                // Flathub packages maintained by someone else than the author of the program.
+                unofficial: m.flathub_verified === false,
                 installed: m.installed === true
             }));
         }, { key: "module-list", silent: true });
@@ -85,7 +94,11 @@ Singleton {
             data = null;
         }
         if (code === 0 && (!data || data.ok !== false)) {
-            Toasts.success(entry.name, verb === "install" ? "Installation terminée" : "Module supprimé");
+            const notes = data && Array.isArray(data.steps) && verb === "install" ? data.steps : [];
+            const reboot = data && data.reboot_required === true ? ["Un redémarrage est nécessaire."] : [];
+            Toasts.success(entry.name, [verb === "install" ? "Installation terminée." : "Module supprimé.", ...reboot].join(" "));
+            if (notes.length > 0)
+                finished(id);
         } else {
             const reason = code === 3 ? "Autorisation refusée" : data && data.error ? data.error : log || "noctis a renvoyé le code " + code;
             failures = Object.assign({}, failures, { [id]: reason });

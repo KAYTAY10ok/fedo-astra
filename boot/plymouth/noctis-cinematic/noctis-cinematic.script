@@ -172,7 +172,7 @@ fun DrawStatus(text) {
     status.SetOpacity(0);
     return;
   }
-  ShowCentered(status, Label(text, 0.45, 10), line_y + 22 * unit_px);
+  ShowCentered(status, Label(text, 0.55, 12), line_y + 22 * unit_px);
   status.SetOpacity(1);
 }
 
@@ -188,7 +188,7 @@ fun DrawMessage(text) {
     message.SetOpacity(0);
     return;
   }
-  ShowCentered(message, Label(text, 0.75, 11), Window.GetY() + height * 0.86);
+  ShowCentered(message, Label(text, 0.8, 13), Window.GetY() + height * 0.86);
   message.SetOpacity(1);
 }
 
@@ -204,7 +204,7 @@ fun DrawHint() {
   if (caps_shown) text = "Verrouillage des majuscules activé";
   hint.SetOpacity(0);
   if (text == "" || !prompting) return;
-  ShowCentered(hint, Label(text, 0.75, 10), field_y + field_height + 16 * unit_px);
+  ShowCentered(hint, Label(text, 0.85, 12), field_y + field_height + 18 * unit_px);
   hint.SetOpacity(1);
 }
 
@@ -236,8 +236,8 @@ fun OpenPrompt(text, is_secret) {
   if (Contains(text, "passphrase") || Contains(text, "phrase")) title = "Phrase de passe du disque";
   if (Contains(text, "PIN")) title = "Code PIN requis";
   if (Contains(text, "recovery key")) title = "Clé de récupération du disque";
-  ShowCentered(prompt_title, Label(title, 0.95, 13), field_y - 62 * unit_px);
-  ShowCentered(prompt_detail, Label(text, 0.45, 9), field_y - 32 * unit_px);
+  ShowCentered(prompt_title, Label(title, 0.95, 16), field_y - 70 * unit_px);
+  ShowCentered(prompt_detail, Label(text, 0.6, 12), field_y - 36 * unit_px);
   PromptVisible(1);
   DrawHint();
 }
@@ -288,8 +288,8 @@ fun DrawHeadline() {
   if (mode == "firmware-upgrade") headline_text = "Mise à jour du firmware";
   if (mode == "system-reset") headline_text = "Réinitialisation du système";
   if (is_update) detail_text = "N’éteignez pas l’ordinateur";
-  if (headline_text != "") ShowCentered(headline, Label(headline_text, 0.85, 13), line_y - 44 * unit_px);
-  if (detail_text != "") ShowCentered(detail, Label(detail_text, 0.45, 10), line_y + 50 * unit_px);
+  if (headline_text != "") ShowCentered(headline, Label(headline_text, 0.9, 16), line_y - 50 * unit_px);
+  if (detail_text != "") ShowCentered(detail, Label(detail_text, 0.65, 12), line_y + 54 * unit_px);
 }
 
 fun Hotplug() {

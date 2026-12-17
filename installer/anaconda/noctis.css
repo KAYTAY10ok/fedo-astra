@@ -1,0 +1,38 @@
+/* Noctis look of the installer. Installed over pixmaps/fedora.css in the updates image. */
+@define-color noctis_black #050506;
+@define-color noctis_window #101012;
+@define-color noctis_line #2a2a2e;
+
+window, AnacondaSpokeWindow, AnacondaHubWindow {
+    background-color: @noctis_window;
+}
+
+.logo-sidebar {
+    background-color: @noctis_black;
+    background-image: url('/usr/share/anaconda/pixmaps/sidebar-bg.png');
+    background-repeat: no-repeat;
+    background-position: bottom left;
+    border-right: 1px solid @noctis_line;
+}
+
+.logo {
+    background-image: url('/usr/share/anaconda/pixmaps/sidebar-logo.png');
+    background-position: 50% 28px;
+    background-repeat: no-repeat;
+    background-color: transparent;
+}
+
+.product-logo {
+    background-image: none;
+    background-color: transparent;
+}
+
+AnacondaSpokeWindow #nav-box {
+    background-color: @noctis_black;
+    background-image: none;
+    border-bottom: 1px solid @noctis_line;
+    color: white;
+}
+
+progressbar trough { background-color: #242428; border: none; min-height: 4px; }
+progressbar progress { background-color: #f2f2f2; background-image: none; border: none; min-height: 4px; }

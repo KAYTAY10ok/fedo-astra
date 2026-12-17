@@ -11,7 +11,7 @@ MetricTile {
     detail: "Lecture " + Units.rate(SysInfo.diskRead) + " · Écriture " + Units.rate(SysInfo.diskWrite)
     history: SysInfo.diskReadHistory
     secondHistory: SysInfo.diskWriteHistory
-    top: 0
+    ceiling: 0
     floor: 1e6
 
     Monitor {

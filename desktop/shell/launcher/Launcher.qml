@@ -91,6 +91,10 @@ PanelWindow {
             Clipboard.refresh();
     }
 
+    PointerGuard {
+        id: pointer
+    }
+
     screen: Ui.screen
     color: "transparent"
     exclusionMode: ExclusionMode.Ignore
@@ -285,10 +289,15 @@ PanelWindow {
                 }
 
                 MouseArea {
+                    id: area
+
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onPositionChanged: root.index = row.index
+                    onPositionChanged: mouse => {
+                        if (pointer.moved(area, mouse))
+                            root.index = row.index;
+                    }
                     onClicked: root.activate(row.index)
                 }
             }

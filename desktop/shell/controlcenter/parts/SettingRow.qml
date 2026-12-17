@@ -14,7 +14,7 @@ Item {
     default property alias control: tail.data
 
     width: parent ? parent.width : 400
-    implicitHeight: Math.max(minimum, text.height + 22, tail.height + 18)
+    implicitHeight: Math.max(minimum, labels.height + 22, tail.height + 18)
     height: implicitHeight
     opacity: enabled ? 1 : 0.5
 
@@ -38,7 +38,7 @@ Item {
     }
 
     Column {
-        id: text
+        id: labels
 
         anchors.left: parent.left
         anchors.leftMargin: root.icon !== "" ? 48 : 16

@@ -9,7 +9,7 @@ BarPill {
     id: root
 
     required property var screen
-    readonly property var monitor: Hyprland.monitors.values.find(m => m.name === screen.name) || null
+    readonly property var monitor: Hyprland.monitors.values.find(m => m.name === screen?.name) || null
     readonly property var existing: Hyprland.workspaces.values.filter(w => w.id > 0 && (!w.monitor || !monitor || w.monitor === monitor))
     readonly property int activeId: monitor && monitor.activeWorkspace ? monitor.activeWorkspace.id : 1
     // At least four slots, plus every workspace in use on this monitor.

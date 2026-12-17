@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "valkey",
+  "name": "Valkey",
+  "category": "database",
+  "category_label": "Bases de données",
+  "description": "Base clé-valeur en mémoire, successeur libre de Redis.",
+  "kind": "dnf",
+  "scope": "system",
+  "packages": [
+    "valkey"
+  ],
+  "source": "Dépôts Fedora déjà activés, paquets signés par Fedora",
+  "size_hint": "2 Mo",
+  "risk": "Le service n'est pas activé. Il n'a pas de mot de passe par défaut et n'écoute que sur la machine : n'ouvrez pas le port 6379.",
+  "homepage": "https://valkey.io",
+  "steps": [
+    "Démarrer le temps d'un projet : sudo systemctl start valkey",
+    "Vérifier : valkey-cli ping"
+  ]
+}

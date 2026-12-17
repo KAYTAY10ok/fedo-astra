@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "id": "sqlitebrowser",
+  "name": "DB Browser for SQLite",
+  "category": "database",
+  "category_label": "Bases de données",
+  "description": "Consultation et modification graphique de fichiers SQLite.",
+  "kind": "dnf",
+  "scope": "system",
+  "packages": [
+    "sqlitebrowser"
+  ],
+  "source": "Dépôts Fedora déjà activés, paquets signés par Fedora",
+  "size_hint": "6 Mo",
+  "risk": "Travaillez sur une copie : ouvrir la base d'une application en cours d'utilisation peut la verrouiller.",
+  "homepage": "https://sqlitebrowser.org"
+}

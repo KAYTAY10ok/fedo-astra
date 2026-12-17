@@ -10,8 +10,8 @@ Tile {
     property string detail: ""
     property var history: []
     property var secondHistory: []
-    property real top: 1
-    // Smallest full scale used when `top` is 0 (automatic).
+    property real ceiling: 1
+    // Smallest full scale used when `ceiling` is 0 (automatic).
     property real floor: 1
     property bool ready: true
     property string missing: "Aucun capteur disponible"
@@ -46,7 +46,7 @@ Tile {
         anchors.top: small.visible ? small.bottom : number.bottom
         anchors.topMargin: 6
         values: root.graphed ? root.history : []
-        max: root.top
+        max: root.ceiling
         floor: root.floor
     }
 
@@ -58,7 +58,7 @@ Tile {
         anchors.top: small.visible ? small.bottom : number.bottom
         anchors.topMargin: 6
         values: root.graphed ? root.secondHistory : []
-        max: root.top
+        max: root.ceiling
         floor: root.floor
         filled: false
         color: Theme.muted

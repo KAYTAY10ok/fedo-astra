@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "id": "godot",
+  "name": "Godot",
+  "category": "creative",
+  "category_label": "Création",
+  "description": "Moteur de création de jeux 2D et 3D.",
+  "kind": "dnf",
+  "scope": "system",
+  "packages": [
+    "godot"
+  ],
+  "source": "Dépôts Fedora déjà activés, paquets signés par Fedora",
+  "size_hint": "1,2 Go",
+  "risk": "Ouvrir un projet peut exécuter ses scripts dans l'éditeur : méfiez-vous des projets téléchargés.",
+  "homepage": "https://godotengine.org"
+}

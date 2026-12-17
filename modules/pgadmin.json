@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "id": "pgadmin",
+  "name": "pgAdmin 4",
+  "category": "database",
+  "category_label": "Bases de données",
+  "description": "Administration graphique de serveurs PostgreSQL.",
+  "kind": "dnf",
+  "scope": "system",
+  "packages": [
+    "pgadmin4"
+  ],
+  "source": "Dépôts Fedora déjà activés, paquets signés par Fedora",
+  "size_hint": "70 Mo",
+  "risk": "Lance un petit serveur web local pour afficher son interface et peut vérifier la disponibilité d'une nouvelle version (réglable dans ses préférences).",
+  "homepage": "https://www.pgadmin.org"
+}

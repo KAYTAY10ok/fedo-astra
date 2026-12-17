@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "id": "golang",
+  "name": "Go",
+  "category": "dev",
+  "category_label": "Développement",
+  "description": "Compilateur et outils du langage Go.",
+  "kind": "dnf",
+  "scope": "system",
+  "packages": [
+    "golang"
+  ],
+  "source": "Dépôts Fedora déjà activés, paquets signés par Fedora",
+  "size_hint": "45 Mo",
+  "risk": "Go peut demander les modules à proxy.golang.org et sum.golang.org, exploités par Google : vérifiez avec « go env GOPROXY GOSUMDB ».",
+  "homepage": "https://go.dev"
+}

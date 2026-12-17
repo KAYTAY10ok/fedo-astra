@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "id": "upscayl",
+  "name": "Upscayl",
+  "category": "creative",
+  "category_label": "Création",
+  "description": "Agrandissement d'images par IA, entièrement local.",
+  "kind": "flatpak",
+  "scope": "user",
+  "packages": [
+    "org.upscayl.Upscayl"
+  ],
+  "source": "Flathub, dépôt signé, paquet publié par les auteurs du logiciel",
+  "size_hint": "325 Mo, plus environ 600 Mo si l'environnement Flatpak commun n'est pas déjà présent",
+  "risk": "Demande une carte graphique compatible Vulkan. Les détails ajoutés sont inventés par le modèle : à ne pas utiliser pour un document servant de preuve.",
+  "homepage": "https://upscayl.org",
+  "gpg_fingerprint": "6E5C05D979C76DAF93C081354184DD4D907A7CAE",
+  "flathub_verified": true
+}

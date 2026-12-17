@@ -1,5 +1,5 @@
 #!/usr/bin/bash
-# Rebuild the generated files of the GRUB and Plymouth themes (theme.txt, PNG, pf2).
+# Rebuild the generated files of the GRUB, Plymouth and SDDM themes (theme.txt, PNG, pf2).
 #   dnf install grub2-tools-extra librsvg2-tools ImageMagick rsms-inter-fonts jetbrains-mono-fonts
 #   boot/build.sh
 #
@@ -216,3 +216,10 @@ SVG
 done
 svg 8 "$cinematic/fill.png" <<< '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><path d="M0 0h8v8H0z" fill="#f2f2f2"/></svg>'
 svg 8 "$cinematic/track.png" <<< '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><path d="M0 0h8v8H0z" fill="#2c2c2c"/></svg>'
+
+# --- SDDM --------------------------------------------------------------------------------------
+svg_png "$brand/logo/noctis-mark-light.svg" 256 "$here/../login/sddm/noctis/logo.png"
+# White pixels whose opacity goes from 0 to 3/255, at random.
+magick -size 160x160 xc:gray50 -seed 45 +noise Random -colorspace Gray -evaluate multiply 0.0157 "$work/grain.png"
+magick -size 160x160 xc:white "$work/grain.png" -alpha off -compose CopyOpacity -composite "$work/raw.png"
+clean_png "$work/raw.png" "$here/../login/sddm/noctis/noise.png"

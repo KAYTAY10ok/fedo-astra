@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "id": "opensnitch",
+  "name": "OpenSnitch",
+  "category": "privacy",
+  "category_label": "Vie privée",
+  "description": "Pare-feu par application : demande l'autorisation lorsqu'un programme ouvre une connexion vers une nouvelle destination.",
+  "kind": "archive",
+  "scope": "system",
+  "packages": [
+    "opensnitch",
+    "opensnitch-ui"
+  ],
+  "source": "Fichiers RPM de la version 1.8.0 publiés sur GitHub par l'auteur, figés par SHA-256",
+  "size_hint": "10 Mo, plus 25 Mo de dépendances Fedora",
+  "risk": "Les fichiers RPM ne portent aucune signature : Noctis vérifie leur empreinte SHA-256, comparée lors de sa préparation à la liste signée par l'auteur (clé F34016AC014BAAF8C90AC730141D0D4E9FF44A67). Aucune mise à jour automatique. Un service s'exécute en root et inspecte chaque connexion ; sans réponse de votre part, la connexion est autorisée par défaut.",
+  "homepage": "https://github.com/evilsocket/opensnitch",
+  "version": "1.8.0",
+  "format": "rpm",
+  "signed": false,
+  "url": "https://github.com/evilsocket/opensnitch/releases/download/v1.8.0/opensnitch-1.8.0-1.x86_64.rpm",
+  "sha256": "e06e9119daf764e56455b61c319e496274c0274bb53bb94a0ff1ab72967fea7d",
+  "extra_files": [
+    {
+      "url": "https://github.com/evilsocket/opensnitch/releases/download/v1.8.0/opensnitch-ui-1.8.0-1.noarch.rpm",
+      "sha256": "e5527b6b0040f771cd5345d4917269f0fe98b6d06064bae15f4ab937e45b4a08"
+    }
+  ],
+  "requires": [
+    "python3-grpcio",
+    "python3-protobuf",
+    "python3-slugify",
+    "python3-packaging"
+  ],
+  "steps": [
+    "L'interface démarre avec la session suivante ; pour l'ouvrir tout de suite : opensnitch-ui",
+    "Si la fenêtre n'apparaît pas, vérifiez ses bibliothèques Python : sudo dnf install python3-grpcio python3-protobuf python3-slugify python3-packaging",
+    "Pour que tout soit refusé tant que vous n'avez pas répondu, changez l'action par défaut en « refuser » dans ses préférences.",
+    "OpenSnitch s'ajoute aux règles de sortie de Noctis, il ne les remplace pas."
+  ]
+}

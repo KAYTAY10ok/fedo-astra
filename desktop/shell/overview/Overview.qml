@@ -13,8 +13,9 @@ PanelWindow {
     property bool up: false
     property var dragged: null
     property int hoveredWorkspace: -1
+    readonly property PointerGuard pointer: PointerGuard {}
     property int keyIndex: Math.max(0, ids.indexOf(activeId))
-    readonly property var monitor: Hyprland.monitors.values.find(m => m.name === root.screen.name) || null
+    readonly property var monitor: Hyprland.monitors.values.find(m => m.name === root.screen?.name) || null
     readonly property int activeId: monitor && monitor.activeWorkspace ? monitor.activeWorkspace.id : 1
     readonly property var ids: {
         const used = Hyprland.workspaces.values.filter(w => w.id > 0).map(w => w.id);

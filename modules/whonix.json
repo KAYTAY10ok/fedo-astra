@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "whonix",
+  "name": "Whonix (KVM)",
+  "category": "privacy",
+  "category_label": "Vie privée",
+  "description": "Deux machines virtuelles : une passerelle qui force tout le trafic dans Tor, et un poste de travail qui ne connaît pas l'adresse réelle.",
+  "kind": "docs",
+  "scope": "none",
+  "packages": [],
+  "source": "Site officiel du projet Whonix, archive signée par Patrick Schleizer (clé 916B 8D99 C38E AF5E 8ADC 7A2A 8D66 066A 2EEA CCDA)",
+  "size_hint": "2 Go à télécharger, 100 Go d'espace virtuel alloué au fur et à mesure",
+  "risk": "Procédure manuelle : l'archive change à chaque version et demande d'accepter une licence, Noctis ne l'installe donc pas à votre place. La variante KVM est maintenue par un contributeur, sans support officiel. L'isolation dépend de l'hôte : un Noctis compromis voit tout ce que font ces machines.",
+  "homepage": "https://www.whonix.org/wiki/KVM",
+  "steps": [
+    "Ouvrez https://www.whonix.org/wiki/KVM et téléchargez dans un dossier vide l'archive LXQt « .libvirt.xz » et le fichier « .asc » du même nom.",
+    "Importez la clé de signature : curl --proto '=https' -O https://www.whonix.org/keys/derivative.asc && gpg --import derivative.asc",
+    "Comparez l'empreinte affichée par « gpg --fingerprint adrelanos@whonix.org » : 916B 8D99 C38E AF5E 8ADC 7A2A 8D66 066A 2EEA CCDA",
+    "Vérifiez l'archive : gpg --verify Whonix-*.libvirt.xz.asc Whonix-*.libvirt.xz. Arrêtez-vous si la signature n'est pas bonne.",
+    "Décompressez sans remplir les zones vides : tar -xSvf Whonix-*.libvirt.xz, puis lisez et acceptez la licence comme indiqué sur la page.",
+    "Déclarez les deux machines : virsh -c qemu:///session define Whonix-Gateway*.xml ; virsh -c qemu:///session define Whonix-Workstation*.xml",
+    "Placez les deux images dans ~/.local/share/libvirt/images/ sous les noms Whonix-Gateway.qcow2 et Whonix-Workstation.qcow2.",
+    "Dans virt-manager, ajoutez la connexion « QEMU/KVM user session », démarrez la passerelle, attendez qu'elle soit connectée à Tor, puis démarrez le poste de travail.",
+    "Dans le profil Verrouillage, Tor ne peut pas sortir : repassez en profil Quotidien."
+  ]
+}

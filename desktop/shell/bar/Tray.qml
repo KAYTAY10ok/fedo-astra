@@ -35,7 +35,7 @@ BarPill {
             AppIcon {
                 anchors.centerIn: parent
                 size: 17
-                source: entry.modelData.icon
+                source: Apps.icon(entry.modelData.icon)
                 name: entry.tip
             }
 
@@ -66,7 +66,7 @@ BarPill {
 
             Tip {
                 text: entry.tip
-                shown: area.containsMouse
+                shown: area.containsMouse && Ui.active !== "tray"
             }
         }
     }

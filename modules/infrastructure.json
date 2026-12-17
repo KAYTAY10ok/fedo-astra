@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "id": "infrastructure",
+  "name": "Ansible et OpenTofu",
+  "category": "dev",
+  "category_label": "Développement",
+  "description": "Automatisation de serveurs et description d'infrastructure sous forme de code.",
+  "kind": "dnf",
+  "scope": "system",
+  "packages": [
+    "ansible",
+    "opentofu"
+  ],
+  "source": "Dépôts Fedora déjà activés, paquets signés par Fedora",
+  "size_hint": "90 Mo",
+  "risk": "L'état d'OpenTofu peut contenir des secrets en clair. Les fournisseurs et les collections sont téléchargés depuis les registres publics.",
+  "homepage": "https://opentofu.org"
+}

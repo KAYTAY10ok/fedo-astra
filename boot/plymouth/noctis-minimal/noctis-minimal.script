@@ -1,0 +1,220 @@
+# Noctis Minimal, Plymouth "script" theme for the performance boot mode.
+#
+# The logo is drawn once and nothing is animated: there is no refresh function. Text only
+# appears when it matters: passphrase, questions, system messages, offline updates, shutdown.
+
+mode = Plymouth.GetMode();
+is_update = (mode == "updates" || mode == "system-upgrade" || mode == "firmware-upgrade" || mode == "system-reset");
+if (!BrandName) BrandName = "Noctis";
+
+Window.SetBackgroundTopColor(0, 0, 0);
+Window.SetBackgroundBottomColor(0, 0, 0);
+
+# --- helpers ------------------------------------------------------------------------------------
+
+fun Contains(text, word) {
+  text = String(text);
+  word = String(word);
+  length = word.Length();
+  for (i = 0; i + length <= text.Length(); i++)
+    if (text.SubString(i, i + length) == word) return 1;
+  return 0;
+}
+
+fun Label(text, grey, size) {
+  return Image.Text(text, grey, grey, grey, 1, "Sans " + Math.Int(Math.Max(size * unit_px, 7) + 0.5), "center");
+}
+
+# Keeps its centre when the text changes.
+fun ShowCentered(sprite, image, y) {
+  sprite.SetImage(image);
+  sprite.SetPosition(Math.Int(center_x - image.GetWidth() / 2), Math.Int(y), 10);
+}
+
+# --- sprites ------------------------------------------------------------------------------------
+
+asset.mark = Image("mark.png");
+asset.field = Image("field.png");
+asset.lock = Image("lock.png");
+asset.bullet = Image("bullet.png");
+
+mark = Sprite();
+brand = Sprite();
+headline = Sprite();
+message = Sprite();
+field = Sprite();
+lock = Sprite();
+prompt_title = Sprite();
+prompt_detail = Sprite();
+hint = Sprite();
+answer = Sprite();
+
+prompting = 0;
+attempts = 0;
+last_prompt = "";
+message_text = "";
+percent = -1;
+
+# --- layout, again whenever the native driver replaces the firmware framebuffer -------------------
+
+fun Layout() {
+  global.width = Window.GetWidth();
+  global.height = Window.GetHeight();
+  global.unit_px = Math.Clamp(height / 1080, 0.65, 3);
+  global.center_x = Window.GetX() + width / 2;
+  top = Window.GetY();
+
+  size = Math.Int(168 * unit_px);
+  mark.SetImage(asset.mark.Scale(size, size));
+  mark.SetPosition(Math.Int(center_x - size / 2), Math.Int(top + height * 0.40 - size / 2), 10);
+  ShowCentered(brand, Label(BrandName, 0.95, 20), top + height * 0.40 + size / 2 + 30 * unit_px);
+
+  global.field_width = Math.Int(440 * unit_px);
+  global.field_height = Math.Int(field_width * 96 / 800);
+  global.field_x = Math.Int(center_x - field_width / 2);
+  global.field_y = Math.Int(top + height * 0.70);
+  field.SetImage(asset.field.Scale(field_width, field_height));
+  field.SetPosition(field_x, field_y, 20);
+  lock_size = Math.Int(field_height * 0.5);
+  lock.SetImage(asset.lock.Scale(lock_size, lock_size));
+  lock.SetPosition(Math.Int(field_x + field_height * 0.35), Math.Int(field_y + (field_height - lock_size) / 2), 21);
+  global.bullet_size = Math.Int(field_height * 0.17);
+  global.bullet_image = asset.bullet.Scale(bullet_size, bullet_size);
+}
+
+# --- text --------------------------------------------------------------------------------------
+
+fun DrawHeadline() {
+  text = "";
+  if (mode == "shutdown") text = "Arrêt en cours";
+  if (mode == "reboot") text = "Redémarrage en cours";
+  if (mode == "updates") text = "Installation des mises à jour";
+  if (mode == "system-upgrade") text = "Mise à niveau du système";
+  if (mode == "firmware-upgrade") text = "Mise à jour du firmware";
+  if (mode == "system-reset") text = "Réinitialisation du système";
+  headline.SetOpacity(0);
+  if (text == "" || prompting) return;
+  if (percent >= 0) text = text + " : " + percent + " %";
+  ShowCentered(headline, Label(text, 0.85, 14), field_y);
+  headline.SetOpacity(1);
+}
+
+fun SystemUpdate(progress) {
+  if (!is_update || progress <= percent) return;
+  global.percent = progress;
+  DrawHeadline();
+}
+
+fun DrawMessage(text) {
+  global.message_text = text;
+  if (text == "") {
+    message.SetOpacity(0);
+    return;
+  }
+  ShowCentered(message, Label(text, 0.8, 13), Window.GetY() + height * 0.86);
+  message.SetOpacity(1);
+}
+
+fun HideMessage(text) {
+  if (text == message_text) DrawMessage("");
+}
+
+# --- passphrase and question --------------------------------------------------------------------
+
+fun DrawHint() {
+  text = "";
+  if (attempts > 1) text = "Saisie incorrecte, veuillez réessayer.";
+  if (Plymouth.GetCapslockState()) text = "Verrouillage des majuscules activé";
+  hint.SetOpacity(0);
+  if (text == "" || !prompting) return;
+  ShowCentered(hint, Label(text, 0.85, 12), field_y + field_height + 18 * unit_px);
+  hint.SetOpacity(1);
+}
+
+fun PromptVisible(visible) {
+  field.SetOpacity(visible);
+  lock.SetOpacity(visible);
+  prompt_title.SetOpacity(visible);
+  prompt_detail.SetOpacity(visible);
+  if (!visible) {
+    hint.SetOpacity(0);
+    answer.SetOpacity(0);
+    for (i = 0; bullet[i]; i++) bullet[i].SetOpacity(0);
+  }
+}
+
+fun OpenPrompt(text, is_secret) {
+  if (!prompting) {
+    # The same question again means that the previous answer was refused.
+    if (text == last_prompt) global.attempts++;
+    else global.attempts = 1;
+    global.last_prompt = text;
+    global.prompting = 1;
+    DrawHeadline();
+  }
+  title = "Saisie requise";
+  if (is_secret) title = "Mot de passe requis";
+  if (Contains(text, "passphrase") || Contains(text, "phrase")) title = "Phrase de passe du disque";
+  if (Contains(text, "PIN")) title = "Code PIN requis";
+  if (Contains(text, "recovery key")) title = "Clé de récupération du disque";
+  ShowCentered(prompt_title, Label(title, 0.95, 16), field_y - 70 * unit_px);
+  ShowCentered(prompt_detail, Label(text, 0.6, 12), field_y - 36 * unit_px);
+  PromptVisible(1);
+  DrawHint();
+}
+
+fun DisplayPassword(text, count) {
+  OpenPrompt(text, 1);
+  step = Math.Int(bullet_size * 1.9);
+  start = Math.Int(field_x + field_height * 1.2);
+  # A longer passphrase keeps the row full instead of leaving the field.
+  room = Math.Int((field_x + field_width - field_height * 0.5 - start) / step);
+  count = Math.Min(count, room);
+  for (i = 0; i < count || bullet[i]; i++) {
+    if (!bullet[i]) bullet[i] = Sprite();
+    bullet[i].SetImage(bullet_image);
+    bullet[i].SetPosition(start + i * step, Math.Int(field_y + (field_height - bullet_size) / 2), 22);
+    bullet[i].SetOpacity(i < count);
+  }
+  global.bullet = bullet;
+}
+
+fun DisplayQuestion(text, entry) {
+  OpenPrompt(text, 0);
+  entry = String(entry);
+  # Only the end of a long answer fits in the field.
+  first = Math.Max(0, entry.Length() - 40);
+  image = Label(entry.SubString(first, entry.Length()), 0.95, 12);
+  answer.SetImage(image);
+  answer.SetPosition(Math.Int(field_x + field_height * 1.2), Math.Int(field_y + (field_height - image.GetHeight()) / 2), 22);
+  answer.SetOpacity(entry.Length() > 0);
+}
+
+fun DisplayNormal() {
+  global.prompting = 0;
+  PromptVisible(0);
+  DrawHeadline();
+}
+
+# --- start ---------------------------------------------------------------------------------------
+
+fun Hotplug() {
+  if (Window.GetWidth() == width && Window.GetHeight() == height) return;
+  Layout();
+  DrawHeadline();
+  if (prompting) OpenPrompt(last_prompt, 1);
+  if (message_text != "") DrawMessage(message_text);
+}
+
+bullet[0] = 0;
+Layout();
+PromptVisible(0);
+DrawHeadline();
+
+Plymouth.SetSystemUpdateFunction(SystemUpdate);
+Plymouth.SetDisplayMessageFunction(DrawMessage);
+Plymouth.SetHideMessageFunction(HideMessage);
+Plymouth.SetDisplayPasswordFunction(DisplayPassword);
+Plymouth.SetDisplayQuestionFunction(DisplayQuestion);
+Plymouth.SetDisplayNormalFunction(DisplayNormal);
+Plymouth.SetDisplayHotplugFunction(Hotplug);

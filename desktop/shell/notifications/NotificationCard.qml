@@ -11,7 +11,9 @@ Rectangle {
     property bool popup: false
     property bool expanded: false
     readonly property var actions: entry.live ? entry.live.actions.filter(a => a.identifier !== "default") : []
-    readonly property string picture: entry.image || ""
+    // "notify-send -i name" arrives as a picture too.
+    readonly property bool named: String(entry.image || "").startsWith("image://icon/")
+    readonly property string picture: named ? "" : entry.image || ""
     readonly property bool hovered: hover.hovered
 
     implicitHeight: content.implicitHeight + 24
@@ -61,7 +63,7 @@ Rectangle {
                 anchors.fill: parent
                 visible: root.picture === ""
                 size: 36
-                source: Apps.icon(root.entry.icon) || (root.entry.app ? Apps.icon(root.entry.app.toLowerCase()) : "")
+                source: (root.named ? Apps.icon(root.entry.image) : "") || Apps.icon(root.entry.icon) || (root.entry.app ? Apps.icon(root.entry.app.toLowerCase()) : "")
                 name: root.entry.app
             }
         }

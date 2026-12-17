@@ -83,6 +83,56 @@ def compose(parts, sky, mist):
     return ground + mist * (cover - parts["through"]) + sky * (1 - cover)
 
 
+def drifting(noise, u, v, turn, travel, octaves):
+    """Noise carried by the wind that returns to its first state after one turn.
+
+    Two independent fields take over from each other; each one jumps back to its starting point
+    while its weight is zero. The weights keep the variance constant, so nothing pulses.
+    """
+    a = np.sin(np.pi * turn) ** 2
+    b = 1 - a
+    scale = 1 / np.hypot(a, b)
+    total = np.zeros(np.broadcast(u, v).shape, F)
+    for weight, phase, origin in ((a, turn, 0.0), (b, (turn + .5) % 1, 37.0)):
+        if weight > 1e-4:
+            shift = F(travel * (phase - .5))
+            swell = F(.16 * np.sin(2 * np.pi * phase))
+            total += F(weight * scale) * noise.fbm(u - shift + F(origin), v + swell, octaves)
+    return total
+
+
+def valley_fog(view, far, turn=0.0, wind=0.0, density=1.5, falloff=3.2, floor=.62, swell=.30, patches=.9):
+    """Fog that fills the valleys and whose upper surface rolls with the wind.
+
+    Returns its transmittance and the relative brightness of its billows. Same integral as in the
+    terrain renderer, but evaluated per pixel from the distance of the ground, so an animation
+    only pays for this part. `wind` is in km per loop.
+    """
+    height, width = far.shape
+    focal = F(view.focal * width)
+    ray = ((np.arange(width, dtype=F) + F(.5)) / width - F(.5)) / F(view.focal)
+    tangent = ((view.horizon * height - np.arange(height, dtype=F) - F(.5)) / focal)[:, None]
+    x, z = ray[None, :] * far, far
+    surface = drifting(Noise(311), x * F(.42) + 5, z * F(.30) + 3, turn, wind * .42, 4)
+    body = drifting(Noise(312), x * F(.55) + 9, z * F(.36) + 8, turn, wind * .55, 4)
+    base = F(floor) + F(swell) * surface
+    low = np.maximum(F(view.camera) + tangent * far - base, F(-1.2))
+    high = F(view.camera) - base
+    b = F(falloff)
+    delta = low - high
+    delta = np.where(np.abs(delta) < 1e-3, F(1e-3), delta)
+    column = np.exp(-b * high) * (1 - np.exp(-b * delta)) / (b * delta)
+    bank = np.clip(1 + F(patches * 2) * body, F(.10), None)
+    through = np.exp(-far * np.sqrt(1 + ray[None, :] ** 2) * (F(density) * column * bank + F(view.haze)))
+    return through, 1 + F(.55) * (surface + F(.6) * body)
+
+
+def ground_distance(parts):
+    """Distance per pixel; whatever is mostly sky lies behind everything."""
+    far = parts["dist"] / np.maximum(parts["cover"], F(1e-3))
+    return np.where(parts["cover"] > F(.02), far, F(90))
+
+
 # --- mountains ---------------------------------------------------------------------------------
 
 def alps():
@@ -95,43 +145,45 @@ def alps():
 def nightfall(width, height, supersample=2):
     view = terrain.View(
         width, height, x=20.5, z=4.5, camera=1.35, horizon=.60, focal=1.25, far=36,
-        sun=(.80, .42, .28), light=.95, ambient=.07, snow_line=1.5,
-        fog_floor=.55, fog_density=.50, fog_falloff=2.6, haze=.016, supersample=supersample)
+        sun=(.80, .42, .28), light=1.35, ambient=.08, snow_line=1.5, haze=.016, supersample=supersample)
     parts = terrain.render(alps(), EXTENT, view)
     x, y = grid(width, height)
     aspect = width / height
     mx, my = .715 * aspect, .205
     near_moon = np.exp(-((x - mx) / F(.75)) ** 2)
     t = np.clip(y / F(view.horizon), 0, 1)
-    sky = F(.018) + F(.15) * t ** F(2.2) * (F(.55) + F(.75) * near_moon)
-    sky += F(.075) * np.exp(-(((x - mx) / F(.42)) ** 2 + ((y - my) / F(.34)) ** 2))
+    sky = F(.018) + F(.16) * t ** F(2.2) * (F(.55) + F(.75) * near_moon)
+    sky += F(.080) * np.exp(-(((x - mx) / F(.42)) ** 2 + ((y - my) / F(.34)) ** 2))
     veil = Noise(23).fbm(x * F(1.3) + 4, y * F(6.5), 6)
     sky *= 1 + F(.55) * veil * smoothstep(.10, .55, y)
     sky += star_layer(width, height, 7, 2600, .035, .75) * (1 - smoothstep(.25, .52, y)) * F(.8)
-    lit, disc = crescent(width, height, mx, my, .036, -.62)
+    lit, disc = crescent(width, height, mx, my, .036, .62)
     sky += disc * F(.022) + lit * F(1.15)
     halo = glow(lit, height * .012) * F(.8) + glow(lit, height * .055) * F(2.2)
-    depth = smoothstep(2, 22, parts["dist"] / np.maximum(parts["cover"], F(1e-3)))
-    mist = (F(.055) + F(.20) * depth) * (F(.62) + F(.70) * near_moon)
-    image = compose(parts, sky, mist) + halo
-    return shoulder(image * F(1.12)), dict(COOL, grain=1.6, seed=1)
+    far = ground_distance(parts)
+    through, billows = valley_fog(view, far)
+    parts["through"] = through * parts["cover"]
+    mist = (F(.085) + F(.22) * smoothstep(1.5, 22, far)) * (F(.50) + F(.80) * near_moon)
+    image = compose(parts, sky, mist * billows) + halo
+    return shoulder(image * F(1.15)), dict(COOL, grain=1.6, seed=1)
 
 
 def ridges(width, height, supersample=2):
     view = terrain.View(
-        width, height, x=3.5, z=13.0, camera=1.55, heading=1.12, horizon=.40, focal=1.9, far=36,
-        near=1.2, sun=(-.75, .34, .55), light=.75, ambient=.06, snow=.40, snow_line=1.9,
-        fog_floor=.75, fog_density=.75, fog_falloff=2.3, haze=.030, patches=.75, seed=9,
+        width, height, x=3.5, z=13.0, camera=1.60, heading=1.12, horizon=.47, focal=1.9, far=36,
+        near=1.2, sun=(-.75, .34, .55), light=.85, ambient=.07, snow=.40, snow_line=1.9, haze=.034,
         supersample=supersample)
     parts = terrain.render(alps(), EXTENT, view)
     x, y = grid(width, height)
     t = np.clip(y / F(view.horizon), 0, 1)
-    side = np.exp(-((x - F(.35)) / F(.9)) ** 2)
-    sky = F(.05) + F(.30) * t ** F(1.7) * (F(.6) + F(.6) * side)
-    sky *= 1 + F(.30) * Noise(31).fbm(x * F(.9), y * F(5), 6)
-    depth = smoothstep(1.5, 24, parts["dist"] / np.maximum(parts["cover"], F(1e-3)))
-    mist = (F(.035) + F(.34) * depth) * (F(.65) + F(.50) * side)
-    return shoulder(compose(parts, sky, mist) * F(1.1)), dict(NEUTRAL, grain=1.7, seed=2)
+    side = np.exp(-((x - F(.42)) / F(.95)) ** 2)
+    sky = F(.045) + F(.36) * t ** F(1.8) * (F(.55) + F(.62) * side)
+    sky *= 1 + F(.38) * Noise(31).fbm(x * F(.9), y * F(5), 6)
+    far = ground_distance(parts)
+    through, billows = valley_fog(view, far, density=1.0, falloff=2.5, floor=.72, swell=.34, patches=.8)
+    parts["through"] = through * parts["cover"]
+    mist = (F(.050) + F(.40) * smoothstep(1.5, 25, far)) * (F(.60) + F(.55) * side)
+    return shoulder(compose(parts, sky, mist * billows) * F(1.12)), dict(NEUTRAL, grain=1.7, seed=2)
 
 
 def dawn(width, height, supersample=2):
@@ -184,7 +236,7 @@ def graphite(width, height, **_):
 
 def contours(width, height, **_):
     """A topographic sheet of the generated range, printed in gray on black."""
-    world = blur(alps(), 5.0)
+    world = blur(alps(), 7.0)
     size = world.shape[0]
     x, y = grid(width, height)
     angle, span = F(.42), F(.46)
@@ -207,7 +259,7 @@ def contours(width, height, **_):
     high = smoothstep(.2, 3.0, h)
     relief = np.clip(F(.5) + (dx * F(.8) + dy * F(.6)) / scale * F(95), 0, 1)
     image = F(.020) + F(.026) * high + F(.034) * (relief - F(.35)) * (F(.4) + high)
-    image += lines(.05, 1.5) * (F(.055) + F(.12) * high) + lines(.25, 2.8) * (F(.11) + F(.30) * high)
+    image += lines(.05, 1.6) * (F(.085) + F(.17) * high) + lines(.25, 3.0) * (F(.17) + F(.42) * high)
     far = np.hypot(x - width / height / 2, (y - F(.5)) * F(1.3))
     return np.clip(image * (1 - F(.60) * smoothstep(.35, 1.1, far)), 0, 1), dict(NEUTRAL, grain=1.1, seed=5)
 
@@ -222,12 +274,12 @@ def skyline(width, height, **_):
     cloud = Noise(71).fbm(x * F(1.1), y * F(3.2), 6)
     lower = np.clip(y / F(water), 0, 1)
     centre = np.exp(-((x - F(aspect * .56)) / F(.75)) ** 2)
-    sky = (F(.030) + F(.150) * lower ** F(2.4) * (F(.45) + F(.75) * centre)) * (1 + F(.85) * cloud)
+    sky = (F(.034) + F(.300) * lower ** F(2.1) * (F(.42) + F(.78) * centre)) * (1 + F(.75) * cloud)
     image, light = sky.copy(), np.zeros_like(sky)
     base = int(water * height)
     # Far to near: (fog, tallest, shortest, widths, window size, share of lit windows)
-    layers = ((.80, .46, .18, (.020, .050), 0, 0), (.60, .50, .16, (.028, .065), 2.6, .05),
-              (.38, .47, .12, (.040, .085), 4.2, .060), (.16, .36, .07, (.060, .120), 6.5, .055))
+    layers = ((.74, .46, .18, (.020, .050), 0, 0), (.50, .50, .16, (.028, .065), 2.4, .060),
+              (.27, .47, .12, (.040, .085), 3.4, .070), (.07, .33, .06, (.060, .120), 4.6, .060))
     for depth, (fog, tall, low, widths, pane, share) in enumerate(layers):
         left = -rng.random() * .05
         while left < aspect:
@@ -247,11 +299,11 @@ def skyline(width, height, **_):
                 a, b = max(0, a), min(width, b)
                 if a < b:
                     body = F(.010 + .012 * rng.random())
-                    haze = F(fog) + F(1 - fog) * F(.75) * smoothstep(.62, 1.0, y[c:base, a:b] / water)
+                    haze = F(fog) + F(1 - fog) * F(.50) * smoothstep(.70, 1.04, y[c:base, a:b] / water)
                     image[c:base, a:b] = body * (1 - haze) + sky[c:base, a:b] * haze * F(.82)
             if pane:
-                cw, ch = pane * s, pane * s * 1.35
-                gap_x, gap_y = cw * 2.3, ch * 2.35
+                cw, ch = pane * s, pane * s * 1.45
+                gap_x, gap_y = cw * 2.1, ch * 2.3
                 cols = int((x1 - x0 - 2 * gap_x) / gap_x)
                 floors = int((base - y0 - 2 * gap_y) / gap_y)
                 if cols > 0 and floors > 0:
@@ -261,7 +313,7 @@ def skyline(width, height, **_):
                         wx, wy = x0 + gap_x * (1.2 + c), y0 + gap_y * (1.2 + f)
                         a, b = int(wx), int(wx + cw) + 1
                         if a >= 0 and b < width:
-                            glare = rng.uniform(.25, 1) ** 1.6 * (1 - fog) * .95
+                            glare = rng.uniform(.22, 1) ** 1.9 * (1 - fog) * (1 - .45 * (wy / base) ** 6)
                             light[int(wy):int(wy + ch) + 1, a:b] = glare
             left += wide * rng.uniform(.80, 1.25)
         light *= F(.80) if depth < len(layers) - 1 else 1
@@ -280,13 +332,15 @@ def skyline(width, height, **_):
     shift = ripple * F(22 * s) * (F(.2) + depth[:, None])
     sx = np.clip(np.arange(width)[None, :] + shift, 0, width - 1)
     mirrored = image[source.astype(np.int32), sx.astype(np.int32)]
-    mirrored = blur(mirrored, 1.6 * s, 26 * s)
-    image[base:] = mirrored * (F(.62) - F(.34) * depth[:, None]) + F(.006)
+    # Bright points draw long vertical trails on wet ground, the rest only blurs.
+    trails = blur(np.maximum(mirrored - F(.30), 0), 2.2 * s, 120 * s) * F(9) * (F(.75) + F(.8) * ripple)
+    mirrored = blur(mirrored, 1.6 * s, 22 * s) + np.clip(trails, 0, None)
+    image[base:] = mirrored * (F(.80) - F(.42) * depth[:, None]) + F(.008)
     image[base - 1:base + 1] *= F(.6)
     # Rain: three depths of slanted streaks.
     for count, length, thick, power in ((5200, 46, 1.0, .030), (1700, 100, 1.5, .045), (330, 210, 2.6, .050)):
         image += _rain(width, height, rng, count, length * s, max(.8, thick * s), power)
-    return shoulder(image * F(1.25)), dict(COOL, grain=1.5, seed=6)
+    return shoulder(image * F(1.2)), dict(COOL, grain=1.5, seed=6)
 
 
 def _rain(width, height, rng, count, length, thick, power):
@@ -338,10 +392,11 @@ def tide(width, height, **_):
     side = (x - mx) * dist / focal
     foot = dist * dist / (3 * focal * height)          # metres covered by a pixel, in depth
     noise = Noise(89)
-    sxx, szz, rough = 0.0, 0.0, F(.0016)
+    sxx, szz, rough = 0.0, 0.0, F(.0007)
     # (wavelength m, crest elongation, slope, heading)
     for wave, long, steep, turn in ((46, 2.6, .050, .10), (19, 2.4, .075, -.18), (8.3, 2.2, .10, .25),
-                                    (3.4, 2.0, .12, -.32), (1.5, 1.8, .13, .40), (.62, 1.6, .14, -.15)):
+                                    (3.4, 2.0, .12, -.32), (1.5, 1.8, .13, .40), (.62, 1.6, .14, -.15),
+                                    (.27, 1.5, .15, .30), (.12, 1.4, .15, -.45), (.055, 1.3, .13, .15)):
         c, s = F(np.cos(turn)), F(np.sin(turn))
         u, v = (side * c + dist * s) / F(wave * long), (dist * c - side * s) / F(wave)
         keep = np.clip(F(wave) / foot * F(.45) - F(.5), 0, 1)
@@ -367,7 +422,7 @@ def tide(width, height, **_):
     blend = np.clip((y - horizon) * height + F(.5), 0, 1)
     haze = np.exp(-np.abs(y - horizon) / F(.012)) * F(.030) * np.exp(-((x - mx) / F(.7)) ** 2)
     image = sky * (1 - blend) + sea * blend + haze
-    return shoulder(image * F(1.15), .70), dict(COOL, grain=1.6, seed=7)
+    return shoulder(image * F(1.30), .70), dict(COOL, grain=1.6, seed=7)
 
 
 def globe(width, height, cx, cy, radius, spin, tilt=-.38, roll=.30, line=1.5, meridians=36, parallels=18):
@@ -486,7 +541,7 @@ def starfield(width, height, **_):
     bright = star_layer(width, height, 107, 150, .40, 1.5, 1.2)
     flare = glow(bright, height * .0030) * F(2.6) + glow(bright, height * .012) * F(3.6)
     image = base + milk * F(.155) + dustlike * F(.9) + main + bright + flare
-    return shoulder(image * F(1.15), .70), dict(COOL, grain=1.5, seed=9)
+    return shoulder(image * F(1.45), .70), dict(COOL, grain=1.5, seed=9)
 
 
 STILLS = {

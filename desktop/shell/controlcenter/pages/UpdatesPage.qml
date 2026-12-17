@@ -7,18 +7,9 @@ import "../parts"
 Page {
     id: root
 
-    property var auto: null
-
     title: "Mises à jour"
     detail: "Les paquets viennent de Fedora et des sources que vous avez acceptées ; leurs signatures sont toujours vérifiées."
-    Component.onCompleted: {
-        Updates.status();
-        readAuto();
-    }
-
-    function readAuto(): void {
-        Cli.noctis(["update", "auto", "status"], result => auto = result.ok && typeof result.data.auto === "boolean" ? result.data : null, { silent: true });
-    }
+    Component.onCompleted: Updates.status()
 
     actions: Btn {
         icon: "refresh"
@@ -50,14 +41,7 @@ Page {
             }
         }
 
-        SwitchRow {
-            visible: root.auto !== null
-            title: "Installer automatiquement les correctifs de sécurité"
-            detail: root.auto && root.auto.reason ? root.auto.reason : "En arrière-plan, sans redémarrage forcé."
-            enabled: root.auto !== null && root.auto.available !== false && !Cli.isBusy("update-auto")
-            checked: root.auto !== null && root.auto.auto === true
-            onSwitched: on => Cli.noctis(["update", "auto", on ? "on" : "off"], () => root.readAuto(), { key: "update-auto", title: "Mises à jour automatiques" })
-        }
+        AutoUpdateRow {}
     }
 
     Group {

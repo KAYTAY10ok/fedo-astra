@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "multimedia-codecs",
+  "name": "Codecs multimédia complets",
+  "category": "media",
+  "category_label": "Multimédia",
+  "description": "Ajoute H.264, H.265, VC-1 et d'autres formats brevetés à FFmpeg, GStreamer et au décodage matériel AMD.",
+  "kind": "repo+dnf",
+  "scope": "system",
+  "packages": [
+    "libavcodec-freeworld",
+    "gstreamer1-plugins-ugly",
+    "gstreamer1-plugins-bad-freeworld",
+    "mesa-va-drivers-freeworld"
+  ],
+  "source": "RPM Fusion « free », paquets signés ; le dépôt ne signe pas ses métadonnées",
+  "size_hint": "25 Mo",
+  "risk": "Ces formats sont couverts par des brevets dans certains pays, c'est pourquoi Fedora ne les fournit pas. RPM Fusion suit Fedora avec un léger décalage : si DNF signale un conflit après une grosse mise à jour, attendez un jour ou deux.",
+  "homepage": "https://rpmfusion.org",
+  "gpg_fingerprint": "E9A491A3DE247814E7E067EAE06F8ECDD651FF2E",
+  "repo": {
+    "id": "rpmfusion-free",
+    "name": "RPM Fusion free",
+    "baseurl": "https://download1.rpmfusion.org/free/fedora/releases/$releasever/Everything/$basearch/os/",
+    "gpgkey": "file:///usr/share/noctis/keys/modules/rpmfusion-free.asc",
+    "gpgkey_url": "https://download1.rpmfusion.org/free/fedora/rpmfusion-free-release-45.noarch.rpm",
+    "fingerprints": [
+      "E9A491A3DE247814E7E067EAE06F8ECDD651FF2E"
+    ],
+    "repo_gpgcheck": false
+  },
+  "extra_repos": [
+    {
+      "id": "rpmfusion-free-updates",
+      "name": "RPM Fusion free (mises à jour)",
+      "baseurl": "https://download1.rpmfusion.org/free/fedora/updates/$releasever/$basearch/",
+      "gpgkey": "file:///usr/share/noctis/keys/modules/rpmfusion-free.asc",
+      "gpgkey_url": "https://download1.rpmfusion.org/free/fedora/rpmfusion-free-release-45.noarch.rpm",
+      "fingerprints": [
+        "E9A491A3DE247814E7E067EAE06F8ECDD651FF2E"
+      ],
+      "repo_gpgcheck": false
+    }
+  ],
+  "steps": [
+    "Redémarrez les navigateurs et les lecteurs ouverts.",
+    "Vérifier le décodage matériel : vainfo"
+  ]
+}

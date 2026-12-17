@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "id": "signal",
+  "name": "Signal",
+  "category": "communication",
+  "category_label": "Communication",
+  "description": "Messagerie chiffrée de bout en bout, à associer au téléphone.",
+  "kind": "flatpak",
+  "scope": "user",
+  "packages": [
+    "org.signal.Signal"
+  ],
+  "source": "Flathub, dépôt signé, paquet maintenu par des bénévoles et non par l'éditeur",
+  "size_hint": "160 Mo, plus environ 600 Mo si l'environnement Flatpak commun n'est pas déjà présent",
+  "risk": "L'éditeur ne publie officiellement que des paquets Debian : la version Flathub est reconstruite par des bénévoles à partir de ces fichiers. Sur cette machine, les messages ne sont bien protégés que si le disque est chiffré.",
+  "homepage": "https://signal.org",
+  "gpg_fingerprint": "6E5C05D979C76DAF93C081354184DD4D907A7CAE",
+  "flathub_verified": false
+}

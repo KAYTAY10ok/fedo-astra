@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "id": "calibre",
+  "name": "calibre",
+  "category": "office",
+  "category_label": "Bureautique",
+  "description": "Bibliothèque, conversion et lecture de livres numériques.",
+  "kind": "dnf",
+  "scope": "system",
+  "packages": [
+    "calibre"
+  ],
+  "source": "Dépôts Fedora déjà activés, paquets signés par Fedora",
+  "size_hint": "190 à 550 Mo selon les bibliothèques déjà présentes",
+  "risk": "Télécharge les métadonnées et les couvertures des livres à la demande. Son serveur de contenu est désactivé ; ne l'ouvrez pas sur Internet.",
+  "homepage": "https://calibre-ebook.com"
+}

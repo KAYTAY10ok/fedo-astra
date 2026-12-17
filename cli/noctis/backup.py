@@ -238,7 +238,7 @@ def external(target, password_file=None, include=None, quiet=False):
     if exists is None:
         exists = util.interactive([*base, "cat", "config"]) != 10 if not quiet else util.run([*base, "cat", "config"], timeout=120).returncode != 10
     if not exists:
-        util.progress("Création du dépôt chiffré. Choisissez un mot de passe : sans lui, les données sont irrécupérables.")
+        util.progress("Création du dépôt chiffré. Gardez son mot de passe : sans lui, les données sont irrécupérables.")
         code = util.interactive([*base, "init"])
         if code != 0:
             raise NoctisError(f"Création du dépôt impossible : {_RESTIC_ERRORS.get(code, f'restic a renvoyé le code {code}')}.")

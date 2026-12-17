@@ -18,8 +18,8 @@ import zipfile
 from pathlib import Path, PurePosixPath
 
 import noctis_helper as core
-from noctis_helper import HelperError, UsageError, log, ok, run
-from noctis_system import dnf, dnf_error, exclusive
+from noctis_helper import HelperError, UsageError, log, ok, output, run
+from noctis_system import dnf, dnf_error, exclusive, installed_packages
 
 CATALOGUE = "/usr/share/noctis/modules"
 KEYS = "/usr/share/noctis/keys/modules"
@@ -34,6 +34,7 @@ HTTPS = re.compile(r"https://[A-Za-z0-9.-]+(?::\d{1,5})?/[A-Za-z0-9._~%/+@,=:-]*
 REPO_URL = re.compile(r"https://[A-Za-z0-9.-]+(?:/(?:[A-Za-z0-9._~%/+-]|\$releasever|\$basearch)*)?")
 FINGERPRINT = re.compile(r"[0-9A-F]{40}|[0-9A-F]{64}")
 SHA256 = re.compile(r"[0-9a-f]{64}")
+REPO_ID = re.compile(r"[a-z0-9][a-z0-9._-]{0,60}")
 
 MAX_DOWNLOAD = 8 << 30
 MAX_EXTRACTED = 20 << 30
@@ -91,6 +92,8 @@ def _problem(data):
         files = [data, *data.get("extra_files", [])]
         if not all(isinstance(item, dict) and _matches(HTTPS, item.get("url")) and _matches(SHA256, item.get("sha256")) for item in files):
             return "url/sha256"
+        if not isinstance(data.get("requires", []), list) or not all(_matches(PACKAGE, name) for name in data.get("requires", [])):
+            return "requires"
         if data.get("format") == "rpm":
             return None if packages else "packages"
         if data.get("format") != "zip":
@@ -110,7 +113,7 @@ def _repositories(data):
 
 
 def _repo_problem(repo):
-    if not _matches(re.compile(r"[a-z0-9][a-z0-9._-]{0,60}"), repo.get("id")) or repo["id"] in ("fedora", "updates", "updates-testing"):
+    if not _matches(REPO_ID, repo.get("id")) or repo["id"] in ("fedora", "updates", "updates-testing"):
         return "id"
     if not _matches(REPO_URL, repo.get("baseurl")):
         return "baseurl"
@@ -154,11 +157,42 @@ def present(packages):
     return {name for name in packages if is_installed(name)}
 
 
-def install_packages(packages):
+def install_packages(packages, *arguments):
+    """Returns warnings. DNF reports a failure when only a scriptlet failed, although the packages
+    are there: removing them again behind the user's back would be worse than saying so."""
+    names = {name for name in packages if _matches(PACKAGE, name)}
+    absent = names - present(names)
     try:
-        dnf("install", *packages)
+        dnf(*(arguments or ("install", *packages)))
     except HelperError as error:
-        raise dnf_error(error) from None
+        if not absent or names - present(names):
+            raise dnf_error(error) from None
+        log(f"a scriptlet failed while installing {' '.join(sorted(names))}", syslog.LOG_WARNING)
+        return ["Les paquets sont installés, mais l'un de leurs scripts d'installation a signalé une erreur (journalctl -t noctis-helper)."]
+    return []
+
+
+def install_dependencies(capabilities):
+    """Install what an archive needs and return the names of the packages that were not there before:
+    RPM does not know that they only serve this module."""
+    missing = [item for item in dict.fromkeys(capabilities) if not is_installed(item)]
+    if not missing:
+        return []
+    before = {name for name, _version in installed_packages()}
+    install_packages(missing)
+    added = {name for name, _version in installed_packages()} - before
+    # DNF removes by itself what it only brought in as a dependency of these packages.
+    chosen = output(["dnf5", "repoquery", "--userinstalled", "--qf", "%{name}\\n"], timeout=120).split()
+    return sorted(added & set(chosen))
+
+
+def remove_dependencies(packages):
+    """Best effort: what another program has come to need stays."""
+    left = [name for name in packages if _matches(PACKAGE, name) and ok(["rpm", "--quiet", "-q", name])]
+    if left and not ok(["rpm", "-e", "--test", *left], timeout=120):
+        left = [name for name in left if ok(["rpm", "-e", "--test", name], timeout=120)]
+    if left and dnf("remove", *left, check=False).returncode != 0:
+        log(f"dependencies left in place: {' '.join(left)}", syslog.LOG_WARNING)
 
 
 def remove_packages(packages):
@@ -228,11 +262,22 @@ def render_repo(repo):
     return "\n".join(lines) + "\n"
 
 
-def drop_unused_repos(identifiers, owner):
-    used = {repo for name, entry in records().items() if name != owner for repo in entry.get("repos", [])}
-    for repo_id in identifiers:
-        if repo_id not in used:
+def trusted_keys():
+    """Fingerprints of the keys that RPM accepts."""
+    return {line.split(" ", 1)[0].upper() for line in run(["rpmkeys", "--list"], timeout=30).stdout.splitlines() if line.strip()}
+
+
+def drop_unused(entry, owner):
+    """Forget the repositories and the keys that came with a module, except what others still use."""
+    others = [item for name, item in records().items() if name != owner]
+    used_repos = {repo for item in others for repo in item.get("repos", [])}
+    used_keys = {key for item in others for key in item.get("keys", [])}
+    for repo_id in entry.get("repos", []):
+        if repo_id not in used_repos and _matches(REPO_ID, repo_id):
             repo_file(repo_id).unlink(missing_ok=True)
+    for key in entry.get("keys", []):
+        if key not in used_keys and _matches(FINGERPRINT, key) and not ok(["rpmkeys", "--delete", key.lower()]):
+            log(f"key {key} could not be removed from the RPM keyring", syslog.LOG_WARNING)
 
 
 # -------------------------------------------------------------------------------- archives
@@ -338,20 +383,9 @@ def install_zip(data):
 
 
 def missing_requirements(files):
-    """Capabilities that the local RPM files need and that neither they nor the system provide."""
-    names = [str(item) for item in files]
-    strip = lambda text: {line.strip() for line in text.splitlines() if line.strip()}
-    needed = strip(run(["rpm", "-qp", "--nosignature", "--requires", *names]).stdout)
-    provided = {line.split(" ", 1)[0] for line in strip(run(["rpm", "-qp", "--nosignature", "--provides", *names]).stdout)}
-    contained = strip(run(["rpm", "-qp", "--nosignature", "--list", *names]).stdout)
-    found = []
-    for capability in sorted(needed):
-        name = capability.split(" ", 1)[0]
-        if name.startswith(("rpmlib(", "config(")) or name in provided or name in contained:
-            continue
-        if not is_installed(capability if capability.startswith("(") else name):
-            found.append(capability)
-    return found
+    """What the local RPM files need and that neither they nor the system provide, as RPM sees it."""
+    test = run(["rpm", "-U", "--test", "--nosignature", "--replacepkgs", *map(str, files)], check=False, timeout=120)
+    return list(dict.fromkeys(re.findall(r"^\s+(\S.*) is needed by \S+$", test.stderr + test.stdout, re.M)))
 
 
 def install_rpm_files(data):
@@ -368,14 +402,15 @@ def install_rpm_files(data):
         names = set(run(["rpm", "-qp", "--nosignature", "--qf", "%{NAME}\n", *map(str, local)]).stdout.split())
         if names != set(data["packages"]):
             raise HelperError("Les fichiers téléchargés ne sont pas les paquets annoncés.")
-        needed = missing_requirements(local)
-        if needed:
-            install_packages(needed)
+        dependencies = install_dependencies([*data.get("requires", []), *missing_requirements(local)])
         try:
-            dnf("--disable-repo=*", *([] if data.get("signed") else ["--no-gpgchecks"]), "install", *map(str, local))
-        except HelperError as error:
-            raise dnf_error(error) from None
-        return needed
+            warnings = install_packages(
+                data["packages"], "--disable-repo=*", *([] if data.get("signed") else ["--no-gpgchecks"]), "install", *map(str, local)
+            )
+        except HelperError:
+            remove_dependencies(dependencies)
+            raise
+        return dependencies, warnings
 
 
 # ----------------------------------------------------------------------------------- verbs
@@ -400,14 +435,20 @@ def verb_install(args):
         earlier = done.get(identifier, {})
         known = set(earlier.get("added", []))
         before = present(data["packages"]) - known
+        warnings = []
         if data["kind"] == "repo+dnf":
-            _install_with_repositories(data, entry, earlier)
+            warnings = _install_with_repositories(data, entry, earlier)
+        elif data["kind"] == "dnf":
+            warnings = install_packages(data["packages"])
         else:
-            if data["kind"] == "archive" and data["format"] == "rpm":
-                install_rpm_files(data)
-            elif data["packages"]:
-                install_packages(data["packages"])
-            if data["kind"] == "archive" and data["format"] == "zip":
+            entry["dependencies"] = list(earlier.get("dependencies", []))
+            if data["format"] == "rpm":
+                dependencies, warnings = install_rpm_files(data)
+                entry["dependencies"] += dependencies
+            else:
+                entry["dependencies"] += install_dependencies(data.get("requires", []))
+                if data["packages"]:
+                    warnings = install_packages(data["packages"])
                 install_zip(data)
                 entry["install_dir"] = data["install_dir"]
         missing = sorted(set(data["packages"]) - present(data["packages"]))
@@ -416,7 +457,14 @@ def verb_install(args):
         entry["added"] = sorted(set(data["packages"]) - before)
         save_record(identifier, entry)
         log(f"module {identifier} installed, packages added: {' '.join(entry['added'])}")
-        return {"module": identifier, "installed": True, "added": entry["added"], "reboot_required": bool(data.get("reboot")), "steps": data.get("steps", [])}
+        return {
+            "module": identifier,
+            "installed": True,
+            "added": entry["added"],
+            "reboot_required": bool(data.get("reboot")),
+            "steps": data.get("steps", []),
+            "warnings": warnings,
+        }
 
 
 def _install_with_repositories(data, entry, earlier):
@@ -426,6 +474,10 @@ def _install_with_repositories(data, entry, earlier):
     entry["repos"] = [repo["id"] for repo in repositories]
     entry["swaps"] = list(earlier.get("swaps", []))
     fresh = [repo["id"] for repo in repositories if not repo_file(repo["id"]).exists()]
+    wanted = {key for repo in repositories for key in repo["fingerprints"]}
+    trusted = trusted_keys()
+    # Keys that another module brought are shared; those that were already trusted are not ours.
+    entry["keys"] = sorted(wanted & {key for item in records().values() for key in item.get("keys", [])})
     try:
         for repo in repositories:
             core.atomic_write(repo_file(repo["id"]), render_repo(repo))
@@ -433,11 +485,13 @@ def _install_with_repositories(data, entry, earlier):
             if is_installed(swap["remove"]) and not ok(["rpm", "--quiet", "-q", swap["install"]]):
                 dnf("swap", swap["remove"], swap["install"])
                 entry["swaps"].append(swap)
-        dnf("install", *data["packages"])
+        warnings = install_packages(data["packages"])
     except HelperError as error:
         undo_swaps([swap for swap in entry["swaps"] if swap not in earlier.get("swaps", [])])
-        drop_unused_repos(fresh, data["id"])
-        raise dnf_error(error) from None
+        drop_unused({"repos": fresh, "keys": sorted((wanted & trusted_keys()) - trusted)}, data["id"])
+        raise error if "detail" not in error.details else dnf_error(error) from None
+    entry["keys"] = sorted(set(entry["keys"]) | ((wanted & trusted_keys()) - trusted))
+    return warnings
 
 
 def undo_swaps(swaps):
@@ -454,12 +508,13 @@ def verb_remove(args):
             raise HelperError("Ce module n'a pas été installé par Noctis : ses paquets appartiennent au système.")
         added = [name for name in entry.get("added", []) if _matches(PACKAGE, name) and ok(["rpm", "--quiet", "-q", name])]
         remove_packages(added)
+        remove_dependencies(entry.get("dependencies", []))
         undo_swaps([swap for swap in entry.get("swaps", []) if _matches(PACKAGE, swap.get("remove")) and _matches(PACKAGE, swap.get("install"))])
         directory = str(entry.get("install_dir", ""))
         if re.fullmatch(rf"{ARCHIVES}/[a-z0-9][a-z0-9.-]{{0,60}}", directory):
             shutil.rmtree(core.path(directory), ignore_errors=True)
             (core.path(LAUNCHERS) / f"noctis-{identifier}.desktop").unlink(missing_ok=True)
         save_record(identifier, None)
-        drop_unused_repos([repo for repo in entry.get("repos", []) if re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,60}", str(repo))], identifier)
+        drop_unused(entry, identifier)
         log(f"module {identifier} removed")
         return {"module": identifier, "installed": False, "removed": added}

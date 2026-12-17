@@ -133,8 +133,7 @@ Scope {
         target: "welcome"
 
         function open(): void {
-            Ui.close();
-            Ui.welcomeOpen = true;
+            Ui.openWelcome();
         }
     }
 }

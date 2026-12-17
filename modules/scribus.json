@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "id": "scribus",
+  "name": "Scribus",
+  "category": "creative",
+  "category_label": "Création",
+  "description": "Mise en page pour l'impression : affiches, brochures, magazines.",
+  "kind": "dnf",
+  "scope": "system",
+  "packages": [
+    "scribus"
+  ],
+  "source": "Dépôts Fedora déjà activés, paquets signés par Fedora",
+  "size_hint": "870 Mo",
+  "risk": "Entraîne l'installation de composants TeX, ce qui explique la taille. N'exécutez pas les scripts d'un document reçu.",
+  "homepage": "https://www.scribus.net"
+}

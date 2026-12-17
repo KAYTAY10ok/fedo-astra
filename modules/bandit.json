@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "bandit",
+  "name": "Bandit",
+  "category": "security",
+  "category_label": "Analyse et sécurité",
+  "description": "Recherche des erreurs de sécurité courantes dans du code Python.",
+  "kind": "pipx",
+  "scope": "user",
+  "packages": [
+    "bandit"
+  ],
+  "source": "PyPI, version 1.9.4 et toutes ses dépendances figées par SHA-256 (verrou fourni par Noctis)",
+  "size_hint": "3 Mo",
+  "risk": "Analyse locale, sans accès réseau. Beaucoup de faux positifs sur les fichiers de tests. Version figée : les mises à jour arrivent avec celles de Noctis.",
+  "homepage": "https://bandit.readthedocs.io",
+  "version": "1.9.4",
+  "lock": "locks/pylock.bandit.toml",
+  "command": "bandit"
+}

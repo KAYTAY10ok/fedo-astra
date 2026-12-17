@@ -78,7 +78,7 @@ Page {
             font.family: Theme.fontMono
             font.pixelSize: 12
             textFormat: TextEdit.PlainText
-            text: root.which === "own" ? root.own.trimEnd() : root.shipped.trimEnd()
+            text: root.which === "own" ? root.own.replace(/\s+$/, "") : root.shipped.replace(/\s+$/, "")
         }
 
         Empty {

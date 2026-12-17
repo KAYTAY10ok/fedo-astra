@@ -4,7 +4,8 @@
  "theme": {"<profile>": {"scheme"?, "accent"?, "palette"?}},       user choices on top of a profile
  "wallpaper": {"choices": {"<profile>": {"*" | "<monitor>": path}},
                "pause_on_battery": true, "slideshow_minutes": 0},
- "session": {"tiles": true}}
+ "look": {"icons"?, "font_ui"?, "font_mono"?},                     for every profile
+ "session": {"tiles": true}, "welcome_done"?: true}
 """
 from . import paths, util
 

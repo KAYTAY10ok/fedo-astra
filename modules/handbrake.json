@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "handbrake",
+  "name": "HandBrake",
+  "category": "media",
+  "category_label": "Multimédia",
+  "description": "Conversion de vidéos vers MP4, MKV ou WebM.",
+  "kind": "repo+dnf",
+  "scope": "system",
+  "packages": [
+    "HandBrake-gui"
+  ],
+  "source": "RPM Fusion « free », paquets signés ; le dépôt ne signe pas ses métadonnées",
+  "size_hint": "7 Mo, plus les codecs",
+  "risk": "Ne lit pas les disques protégés contre la copie : contourner cette protection est interdit dans plusieurs pays.",
+  "homepage": "https://handbrake.fr",
+  "gpg_fingerprint": "E9A491A3DE247814E7E067EAE06F8ECDD651FF2E",
+  "repo": {
+    "id": "rpmfusion-free",
+    "name": "RPM Fusion free",
+    "baseurl": "https://download1.rpmfusion.org/free/fedora/releases/$releasever/Everything/$basearch/os/",
+    "gpgkey": "file:///usr/share/noctis/keys/modules/rpmfusion-free.asc",
+    "gpgkey_url": "https://download1.rpmfusion.org/free/fedora/rpmfusion-free-release-45.noarch.rpm",
+    "fingerprints": [
+      "E9A491A3DE247814E7E067EAE06F8ECDD651FF2E"
+    ],
+    "repo_gpgcheck": false
+  },
+  "extra_repos": [
+    {
+      "id": "rpmfusion-free-updates",
+      "name": "RPM Fusion free (mises à jour)",
+      "baseurl": "https://download1.rpmfusion.org/free/fedora/updates/$releasever/$basearch/",
+      "gpgkey": "file:///usr/share/noctis/keys/modules/rpmfusion-free.asc",
+      "gpgkey_url": "https://download1.rpmfusion.org/free/fedora/rpmfusion-free-release-45.noarch.rpm",
+      "fingerprints": [
+        "E9A491A3DE247814E7E067EAE06F8ECDD651FF2E"
+      ],
+      "repo_gpgcheck": false
+    }
+  ]
+}

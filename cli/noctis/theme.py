@@ -22,6 +22,13 @@ ORDER = ("scheme", "source", "bg", "bg_alt", "surface", "surface_alt", "fg", "fg
          "accent_fg", "danger", "warning", "ok", "font_ui", "font_mono", "radius")
 
 
+# Used when the user has not chosen anything else ("look" in state.json).
+ICONS = {"dark": "Papirus-Dark", "light": "Papirus-Light"}
+FONTS = {"font_ui": "Inter", "font_mono": "JetBrains Mono"}
+FONT_NAME = re.compile(r"[^\W_][\w .&+-]{0,79}")
+ICON_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._+-]{0,79}")
+
+
 def guarantee_contrast(tokens):
     """Adjust the foreground colours so that text stays readable on every surface."""
     # The surface closest to the text decides, so that a ratio reached there holds everywhere.
@@ -38,7 +45,7 @@ def guarantee_contrast(tokens):
 
 def finish(tokens, scheme, source, radius=8):
     tokens = guarantee_contrast(dict(tokens))
-    tokens.update(scheme=scheme, source=source, font_ui="Inter", font_mono="JetBrains Mono", radius=radius)
+    tokens.update(FONTS, scheme=scheme, source=source, radius=radius)
     return {key: tokens[key] for key in ORDER}
 
 
@@ -107,8 +114,15 @@ def effective(profile, document=None):
 
 
 def tokens_for(profile, wallpaper_path, document=None):
-    """Compute the palette of a profile. Falls back to the neutral palette with a warning."""
+    """Palette and fonts of a profile. Returns (tokens, warnings)."""
     document = document or state.load()
+    tokens, warnings = _palette(profile, wallpaper_path, document)
+    tokens.update({key: value for key, value in _look(document).items() if key in FONTS})
+    return tokens, warnings
+
+
+def _palette(profile, wallpaper_path, document):
+    """Falls back to the neutral palette with a warning."""
     settings = effective(profile, document)
     radius = int((profile.get("hyprland") or {}).get("rounding", 8))
     if settings["palette"] == "wallpaper" and wallpaper_path:
@@ -135,6 +149,51 @@ def choose(document, profile_id, **changes):
             override[key] = value
     if not override:
         del document["theme"][profile_id]
+
+
+def _look(document):
+    """Icon theme and fonts chosen by the user, whatever the profile."""
+    chosen = document.get("look")
+    return {key: value for key, value in chosen.items() if isinstance(value, str) and value} if isinstance(chosen, dict) else {}
+
+
+def icons(document, scheme):
+    return _look(document).get("icons") or ICONS[scheme]
+
+
+def choose_look(document, **changes):
+    """Record the icon theme or a font. "auto" returns to the default."""
+    look = _look(document)
+    for key, value in changes.items():
+        if value == "auto":
+            look.pop(key, None)
+        else:
+            look[key] = value
+    document["look"] = look
+    if not look:
+        del document["look"]
+
+
+def check_icons(name):
+    if name == "auto":
+        return name
+    places = (paths.home() / ".local/share/icons", paths.home() / ".icons", paths.system("/usr/share/icons"), Path("/usr/share/icons"))
+    if not ICON_NAME.fullmatch(name):
+        raise UsageError(f"Nom de thème d'icônes non valide : {name!r}")
+    if not any((place / name / "index.theme").is_file() for place in places):
+        raise NoctisError(f"Thème d'icônes absent de cette machine : {name}")
+    return name
+
+
+def check_font(family):
+    if family == "auto":
+        return family
+    if not FONT_NAME.fullmatch(family):
+        raise UsageError(f"Nom de police non valide : {family!r}")
+    result = util.run(["fc-list", "--format", "%{family}\n"], timeout=30)
+    if result.returncode == 0 and family.lower() not in {name.strip().lower() for line in result.stdout.splitlines() for name in line.split(",")}:
+        raise NoctisError(f"Police absente de cette machine : {family}")
+    return family
 
 
 def check_accent(value):
@@ -244,17 +303,63 @@ def reload_programs(scheme):
     told = {"kitty": util.signal_if_handled(signal.SIGUSR1, "kitty"),
             "cava": util.signal_if_handled(signal.SIGUSR2, "cava"),
             "btop": util.signal_if_handled(signal.SIGUSR2, "btop")}
-    # qt6ct watches its directory: replacing the file makes running Qt programs follow.
-    qt6ct = paths.config_home() / "qt6ct/qt6ct.conf"
-    if qt6ct.is_file() and not qt6ct.is_symlink():
-        util.write_atomic(qt6ct, qt6ct.read_bytes(), qt6ct.stat().st_mode & 0o777)
-    if util.have("gsettings") and os.environ.get("DBUS_SESSION_BUS_ADDRESS"):
-        dark = scheme == "dark"
-        for key, value in (("color-scheme", "prefer-dark" if dark else "prefer-light"),
-                           ("gtk-theme", "adw-gtk3-dark" if dark else "adw-gtk3"),
-                           ("icon-theme", "Papirus-Dark" if dark else "Papirus-Light")):
-            util.run(["gsettings", "set", "org.gnome.desktop.interface", key, value], timeout=5)
+    document = state.load()
+    wanted = {"icons": icons(document, scheme), **FONTS}
+    wanted.update({key: value for key, value in _look(document).items() if key in FONTS})
+    applied = util.read_json(_applied(), {})
+    applied = applied if isinstance(applied, dict) else {}
+    _tell_qt(wanted, applied)
+    _tell_gtk(wanted, applied, scheme)
+    util.write_json(_applied(), wanted)
     return told
+
+
+def _applied():
+    """Last icon theme and fonts written by Noctis in the settings of GTK and Qt. A different value
+    found there was set by hand, and stays."""
+    return paths.state() / "toolkits.json"
+
+
+def forget_applied():
+    _applied().unlink(missing_ok=True)
+
+
+def qt_settings(text, wanted, applied):
+    """qt6ct.conf with the icon theme and the font families replaced, sizes kept."""
+    for key, pattern in (("icons", r"(?m)^(icon_theme=)(.*)$"), ("font_ui", r'(?m)^(general=")([^",]*)'), ("font_mono", r'(?m)^(fixed=")([^",]*)')):
+        def replace(match, key=key):
+            by_hand = key in applied and match[2] not in (applied[key], wanted[key])
+            return match[0] if by_hand else match[1] + wanted[key]
+        text = re.sub(pattern, replace, text)
+    return text
+
+
+def _tell_qt(wanted, applied):
+    # qt6ct watches its directory: replacing the file makes running Qt programs follow.
+    file = paths.config_home() / "qt6ct/qt6ct.conf"
+    if file.is_file() and not file.is_symlink():
+        try:
+            util.write_atomic(file, qt_settings(file.read_text("utf-8"), wanted, applied), file.stat().st_mode & 0o777)
+        except (OSError, UnicodeDecodeError):
+            pass
+
+
+def _tell_gtk(wanted, applied, scheme):
+    if not (util.have("gsettings") and os.environ.get("DBUS_SESSION_BUS_ADDRESS")):
+        return
+    group, dark = "org.gnome.desktop.interface", scheme == "dark"
+    present = {}
+    for line in util.run(["gsettings", "list-recursively", group], timeout=5).stdout.splitlines():
+        fields = line.split(None, 2)
+        if len(fields) == 3:
+            present[fields[1]] = fields[2].strip("'")
+    values = {"color-scheme": "prefer-dark" if dark else "prefer-light", "gtk-theme": "adw-gtk3-dark" if dark else "adw-gtk3"}
+    for key, name, size in (("icon-theme", "icons", ""), ("font-name", "font_ui", " 10"), ("monospace-font-name", "font_mono", " 10")):
+        if name not in applied or present.get(key) in (applied[name] + size, wanted[name] + size):
+            values[key] = wanted[name] + size
+    for key, value in values.items():
+        if present.get(key) != value:
+            util.run(["gsettings", "set", group, key, value], timeout=5)
 
 
 def current():
@@ -262,3 +367,12 @@ def current():
     document = util.read_json(paths.generated() / "theme/colors.json")
     return document if isinstance(document, dict) and "bg" in document else mono("dark")
 
+
+def status():
+    """Tokens in use, with the choices that produced them. "tokens" repeats them apart, because the
+    colour named "ok" gives way to the "ok" of the answer itself in --json."""
+    document, tokens = state.load(), current()
+    override = document["theme"].get(state.current_profile(document))
+    look = _look(document)
+    return {**tokens, "tokens": tokens, "palette": "wallpaper" if tokens.get("source") == "wallpaper" else "mono", "icons": icons(document, tokens["scheme"]),
+            "chosen": {**(override if isinstance(override, dict) else {}), **look}}

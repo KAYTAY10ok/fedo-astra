@@ -8,12 +8,12 @@ import json
 import shutil
 import time
 
-from . import hypr, luagen, paths, profiles, state, theme, util, wallpaper
+from . import hypr, luagen, paths, profiles, schema, state, theme, util, wallpaper
 from .errors import NoctisError
 
 KEEP = 10
 MANAGED = ("hypr", "theme", "shell")
-LOOK = ("graphics_profile", "theme", "wallpaper")
+LOOK = ("graphics_profile", "theme", "wallpaper", "look")
 
 
 def shell_state(profile):
@@ -115,6 +115,24 @@ def _restore_files(directory):
     return set(changed)
 
 
+def _restore_profile(document, recorded):
+    """The active profile may have been edited or deleted since: bring its recorded content back."""
+    identifier = document.get("graphics_profile")
+    if not isinstance(recorded, dict) or recorded.get("id") != identifier or profiles.is_builtin(identifier) or schema.validate(recorded):
+        return
+    try:
+        if profiles.resolve(identifier) == recorded:
+            return
+    except NoctisError:
+        pass
+    try:
+        if recorded.get("extends"):
+            profiles.resolve(recorded["extends"])
+    except NoctisError:
+        recorded = dict(recorded, extends=None)
+    util.write_json(paths.profiles_user() / f"{identifier}.json", recorded)
+
+
 def _tell(changed, scheme):
     """Make running programs follow the files that changed."""
     reloaded = {}
@@ -164,6 +182,7 @@ def restore(identifier, tell=True):
     # Only the look goes back in time: "welcome_done" and the like describe the account, not a generation.
     document = {key: value for key, value in state.load().items() if key not in LOOK}
     document.update({key: value for key, value in recorded.items() if key in LOOK})
+    _restore_profile(document, util.read_json(directory / "generated/shell/state.json"))
     changed = _restore_files(directory)
     state.save(document)
     if tell:

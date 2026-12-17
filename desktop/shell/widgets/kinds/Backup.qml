@@ -20,7 +20,7 @@ StatusTile {
 
     symbol: "history"
     name: "Dernière sauvegarde"
-    state: !known ? "État inconnu" : last === null ? "Aucune" : Clock.ago(new Date(last.date).getTime())
+    status: !known ? "État inconnu" : last === null ? "Aucune" : Clock.ago(new Date(last.date).getTime())
     tone: known && last === null ? Theme.warning : Theme.fg
     clickable: true
     onActivated: Ui.openSettings("backup")

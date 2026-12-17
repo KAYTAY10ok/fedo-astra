@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "ollama",
+  "name": "Ollama",
+  "category": "ai",
+  "category_label": "IA locale",
+  "description": "Exécution locale de modèles de langage, avec accélération AMD et Vulkan.",
+  "kind": "dnf",
+  "scope": "system",
+  "packages": [
+    "ollama"
+  ],
+  "source": "Dépôts Fedora déjà activés, paquets signés par Fedora",
+  "size_hint": "2 Go, puis 1 à 40 Go par modèle",
+  "risk": "Jamais installé par défaut. Le calcul est local, mais les modèles viennent de ollama.com, qui voit votre adresse IP et le nom du modèle. L'API locale (port 11434) n'a pas de mot de passe : tout programme de la machine peut l'interroger.",
+  "homepage": "https://ollama.com",
+  "steps": [
+    "Démarrer le service le temps d'une session : sudo systemctl start ollama",
+    "Essayer : ollama run <nom-du-modèle>",
+    "Arrêter et libérer la mémoire : sudo systemctl stop ollama"
+  ]
+}

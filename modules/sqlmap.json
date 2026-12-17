@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "sqlmap",
+  "name": "sqlmap",
+  "category": "security",
+  "category_label": "Analyse et sécurité",
+  "description": "Détection et exploitation automatique des injections SQL.",
+  "kind": "pipx",
+  "scope": "user",
+  "packages": [
+    "sqlmap"
+  ],
+  "source": "PyPI, version 1.10.12 et toutes ses dépendances figées par SHA-256 (verrou fourni par Noctis)",
+  "size_hint": "9 Mo",
+  "risk": "Outil offensif. À n'utiliser que sur des systèmes dont vous avez l'autorisation écrite. Version figée : les mises à jour arrivent avec celles de Noctis.",
+  "homepage": "https://sqlmap.org",
+  "version": "1.10.12",
+  "lock": "locks/pylock.sqlmap.toml",
+  "command": "sqlmap"
+}

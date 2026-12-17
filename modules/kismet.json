@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "id": "kismet",
+  "name": "Kismet",
+  "category": "security",
+  "category_label": "Analyse et sécurité",
+  "description": "Détection passive de réseaux et d'appareils sans fil.",
+  "kind": "dnf",
+  "scope": "system",
+  "packages": [
+    "kismet"
+  ],
+  "source": "Dépôts Fedora déjà activés, paquets signés par Fedora",
+  "size_hint": "17 Mo",
+  "risk": "Demande une carte Wi-Fi capable du mode moniteur, pendant lequel elle n'est plus connectée. Enregistrer les appareils d'autrui peut être soumis à la loi.",
+  "homepage": "https://www.kismetwireless.net"
+}

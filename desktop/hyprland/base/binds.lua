@@ -97,11 +97,24 @@ bind(MOD .. " + SHIFT + G", "Basculer tout l'espace entre flottant et mosaïque"
   for _, window in ipairs(windows) do
     if not window.floating then tiled = tiled + 1 end
   end
-  -- Windows keep their place when they start floating, so the desktop does not jump.
-  for _, window in ipairs(windows) do
-    if not window.pinned then
-      hl.dispatch(dsp.window.float({ action = tiled > 0 and "enable" or "disable", window = on(window) }))
+  if tiled == 0 then
+    for _, window in ipairs(windows) do
+      if not window.pinned then hl.dispatch(dsp.window.float({ action = "disable", window = on(window) })) end
     end
+    return
+  end
+  -- Hyprland floats a window at the size its program first asked for. The tiled boxes are read
+  -- before anything moves, then given back, so that the desktop does not jump.
+  local boxes = {}
+  for _, window in ipairs(windows) do
+    if not window.floating then
+      boxes[#boxes + 1] = { on(window), window.at.x, window.at.y, window.size.x, window.size.y }
+    end
+  end
+  for _, box in ipairs(boxes) do hl.dispatch(dsp.window.float({ action = "enable", window = box[1] })) end
+  for _, box in ipairs(boxes) do
+    hl.dispatch(dsp.window.resize({ x = box[4], y = box[5], window = box[1] }))
+    hl.dispatch(dsp.window.move({ x = box[2], y = box[3], window = box[1] }))
   end
 end)
 

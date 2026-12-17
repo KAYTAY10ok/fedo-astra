@@ -8,11 +8,11 @@ Page {
     id: root
 
     property string scope: "system"
-    property string state: "running"
+    property string show: "running"
     property var units: []
     property string error: ""
     readonly property int failed: units.filter(u => u.active === "failed").length
-    readonly property var shown: units.filter(u => (state === "all" || (state === "failed" ? u.active === "failed" : u.sub === "running")) && (u.unit + " " + u.description).toLowerCase().includes(filter.text.trim().toLowerCase()))
+    readonly property var shown: units.filter(u => (show === "all" || (show === "failed" ? u.active === "failed" : u.sub === "running")) && (u.unit + " " + u.description).toLowerCase().includes(filter.text.trim().toLowerCase()))
 
     title: "Services système"
     detail: "Liste en lecture seule, telle que systemd la rapporte. Pour agir sur un service, utilisez systemctl dans un terminal."
@@ -29,8 +29,8 @@ Page {
             }
             error = data ? "" : result.error || "Réponse illisible de systemctl";
             units = (data || []).filter(u => u.load === "loaded").sort((a, b) => Number(b.active === "failed") - Number(a.active === "failed") || a.unit.localeCompare(b.unit));
-            if (failed === 0 && state === "failed")
-                state = "running";
+            if (failed === 0 && show === "failed")
+                show = "running";
         }, { key: "services" });
     }
 
@@ -67,8 +67,8 @@ Page {
 
         Segmented {
             options: [{ id: "running", name: "En marche" }, { id: "failed", name: "En échec" }, { id: "all", name: "Tous" }]
-            value: root.state
-            onChosen: id => root.state = id
+            value: root.show
+            onChosen: id => root.show = id
         }
 
         Field {

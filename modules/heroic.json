@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "id": "heroic",
+  "name": "Heroic Games Launcher",
+  "category": "gaming",
+  "category_label": "Jeux",
+  "description": "Jeux Epic, GOG et Amazon dans une seule bibliothèque.",
+  "kind": "flatpak",
+  "scope": "user",
+  "packages": [
+    "com.heroicgameslauncher.hgl"
+  ],
+  "source": "Flathub, dépôt signé, paquet publié par les auteurs du logiciel",
+  "size_hint": "325 Mo, plus environ 600 Mo si l'environnement Flatpak commun n'est pas déjà présent",
+  "risk": "Client non officiel : les boutiques peuvent casser la compatibilité à tout moment.",
+  "homepage": "https://heroicgameslauncher.com",
+  "gpg_fingerprint": "6E5C05D979C76DAF93C081354184DD4D907A7CAE",
+  "flathub_verified": true
+}

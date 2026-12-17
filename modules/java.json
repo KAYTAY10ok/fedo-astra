@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "id": "java",
+  "name": "Java (OpenJDK 25) et Maven",
+  "category": "dev",
+  "category_label": "Développement",
+  "description": "Kit de développement Java à support long et outil de construction Maven.",
+  "kind": "dnf",
+  "scope": "system",
+  "packages": [
+    "java-25-openjdk-devel",
+    "maven"
+  ],
+  "source": "Dépôts Fedora déjà activés, paquets signés par Fedora",
+  "size_hint": "80 Mo",
+  "risk": "Maven télécharge les dépendances d'un projet depuis Maven Central et exécute ses extensions pendant la construction.",
+  "homepage": "https://openjdk.org"
+}

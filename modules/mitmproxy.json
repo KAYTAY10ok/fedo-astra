@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "mitmproxy",
+  "name": "mitmproxy",
+  "category": "security",
+  "category_label": "Analyse et sécurité",
+  "description": "Proxy interactif pour lire et modifier le trafic HTTP et HTTPS de vos propres applications.",
+  "kind": "pipx",
+  "scope": "user",
+  "packages": [
+    "mitmproxy"
+  ],
+  "source": "PyPI, version 12.3.2 et toutes ses dépendances figées par SHA-256 (verrou fourni par Noctis)",
+  "size_hint": "18 Mo",
+  "risk": "Lire le HTTPS suppose de faire confiance à l'autorité de certification de mitmproxy : faites-le seulement dans un profil de navigateur dédié, jamais pour tout le système, et supprimez-la ensuite. Version figée : les mises à jour arrivent avec celles de Noctis.",
+  "homepage": "https://mitmproxy.org",
+  "version": "12.3.2",
+  "lock": "locks/pylock.mitmproxy.toml",
+  "command": "mitmproxy"
+}

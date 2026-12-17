@@ -310,12 +310,13 @@ def verb_snapshot_create(args):
         raise UsageError("Utilisation : snapshot-create DESCRIPTION.")
     description = core.valid_text(args[0], "description", 100)
     with exclusive():
+        refuse_pending_restore()
         return {"snapshots": [{"config": name, "number": create_snapshot(name, description)} for name in snapper_configs()]}
 
 
 def verb_snapshot_list(args):
     core.no_arguments(args)
-    return {"snapshots": [item for name in snapper_configs() for item in list_snapshots(name)]}
+    return {"snapshots": [item for name in snapper_configs() for item in list_snapshots(name)], "restore_pending": restore_pending()}
 
 
 # Restoring replaces the whole system subvolume instead of copying files back into the running one:
@@ -328,6 +329,23 @@ RENAME_EXCHANGE = 2
 AT_FDCWD = -100
 
 
+def root_filesystem():
+    """[type, subvolume path, source] of the running system."""
+    facts = output(["findmnt", "--noheadings", "--raw", "--output", "FSTYPE,FSROOT,SOURCE", "--target", "/"]).split()
+    return facts if len(facts) == 3 else ["", "", ""]
+
+
+def restore_pending():
+    """True between a restoration and the restart: the running subvolume has been set aside, and the
+    snapshots already belong to the new one."""
+    return ".noctis-before-" in root_filesystem()[1]
+
+
+def refuse_pending_restore():
+    if restore_pending():
+        raise HelperError("Une restauration attend le redémarrage de l'ordinateur : redémarrez d'abord.")
+
+
 def exchange(first, second):
     """Atomically swap two directory entries: there is no instant without a system subvolume."""
     libc = ctypes.CDLL(None, use_errno=True)
@@ -338,12 +356,10 @@ def exchange(first, second):
 
 def system_subvolume():
     """(block device, subvolume name) of /, or an error when the layout is not the expected one."""
-    facts = output(["findmnt", "--noheadings", "--raw", "--output", "FSTYPE,FSROOT,SOURCE", "--target", "/"]).split()
-    if len(facts) != 3 or facts[0] != "btrfs":
+    facts = root_filesystem()
+    if facts[0] != "btrfs":
         raise HelperError("La restauration demande un disque système Btrfs.")
     name, device = facts[1].lstrip("/"), facts[2].split("[", 1)[0]
-    if ".noctis-before-" in name:
-        raise HelperError("Une restauration attend déjà le redémarrage de l'ordinateur.")
     if not re.fullmatch(r"[A-Za-z0-9@_-]{1,64}", name):
         raise HelperError("La racine du système n'est pas un sous-volume de premier niveau : restauration refusée.")
     flags = re.search(r"\brootflags=(\S+)", core.read_text("/proc/cmdline"))
@@ -408,6 +424,7 @@ def verb_snapshot_restore(args):
         raise UsageError("Utilisation : snapshot-restore NUMÉRO (instantané du système, config « root »).")
     number = core.valid_int(args[0], 1, 999999, "numéro d'instantané")
     with exclusive():
+        refuse_pending_restore()
         snapper_configs()
         if number not in {item["number"] for item in list_snapshots("root")}:
             raise HelperError(f"L'instantané n° {number} du système n'existe pas.")
@@ -426,8 +443,8 @@ def verb_snapshot_restore(args):
         warnings = []
         with top_level(device) as top:
             for old in sorted(top.glob(f"{name}.noctis-*")):
-                # Left by an earlier restoration, never the subvolume in use: system_subvolume()
-                # refuses a second restoration before the restart.
+                # Left by an earlier restoration, never the subvolume in use: a second restoration
+                # before the restart is refused above.
                 if not ok(["btrfs", "subvolume", "delete", str(old)], timeout=120):
                     warnings.append(f"Ancien sous-volume conservé : {old.name}.")
             run(["btrfs", "subvolume", "snapshot", str(top / name / ".snapshots" / str(number) / "snapshot"), str(top / fresh)], timeout=120)
@@ -486,7 +503,7 @@ def dnf(*arguments, check=True, env=None):
             core.progress(line)
     text = "".join(lines)
     if check and process.returncode != 0:
-        log(f"dnf5 {' '.join(arguments)[:200]} failed with status {process.returncode}", syslog.LOG_ERR)
+        log(f"dnf5 {' '.join(arguments)[:200]} failed with status {process.returncode}: {' '.join(lines[-4:])}", syslog.LOG_ERR)
         raise HelperError("DNF a signalé une erreur.", detail="".join(lines[-15:]).strip())
     return subprocess.CompletedProcess(arguments, process.returncode, text, "")
 
@@ -498,7 +515,7 @@ def dnf_error(error):
         return HelperError("Téléchargement impossible : vérifiez la connexion et le profil de sécurité (le verrouillage bloque les mises à jour).", detail=detail)
     if re.search(r"(No space left|At least \d+.* more space)", detail, re.I):
         return HelperError("Espace disque insuffisant.", detail=detail)
-    if re.search(r"(signature|OpenPGP|GPG)", detail):
+    if re.search(r"(Signature verification failed|OpenPGP check for package .* failed)", detail):
         return HelperError("Signature de paquet refusée : rien n'a été installé.", detail=detail)
     return HelperError("DNF a signalé une erreur.", detail=detail)
 
@@ -509,11 +526,13 @@ def verb_update_apply(args):
     with exclusive():
         if args:
             return update_offline()
-        before = installed_packages()
+        before, warnings = installed_packages(), []
         try:
             dnf("upgrade", "--refresh")
         except HelperError as error:
-            raise dnf_error(error) from None
+            if installed_packages() == before:
+                raise dnf_error(error) from None
+            warnings.append("La mise à jour est installée, mais DNF a signalé une erreur (journalctl -t noctis-helper).")
         updated = [{"name": name, "version": version.split(":", 1)[-1]} for name, version in sorted(installed_packages() - before)]
         log(f"{len(updated)} packages updated")
         return {
@@ -521,6 +540,7 @@ def verb_update_apply(args):
             "count": len(updated),
             "updated": updated,
             "reboot_required": any(item["name"] in REBOOT_PACKAGES for item in updated),
+            "warnings": warnings,
         }
 
 

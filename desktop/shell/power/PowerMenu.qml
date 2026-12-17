@@ -23,6 +23,10 @@ PanelWindow {
         Session.run(action.id);
     }
 
+    PointerGuard {
+        id: pointer
+    }
+
     screen: Ui.screen
     color: "transparent"
     exclusionMode: ExclusionMode.Ignore
@@ -153,11 +157,13 @@ PanelWindow {
                     }
 
                     MouseArea {
+                        id: area
+
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onPositionChanged: {
-                            if (root.index !== choice.index) {
+                        onPositionChanged: mouse => {
+                            if (pointer.moved(area, mouse) && root.index !== choice.index) {
                                 root.index = choice.index;
                                 root.armed = -1;
                             }
