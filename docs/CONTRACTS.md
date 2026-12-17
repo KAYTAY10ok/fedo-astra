@@ -63,21 +63,26 @@ state), so everything the UI can do is scriptable and testable.
 ```
 noctis status                                  # summary used by bar indicators
 noctis profile list | current | apply <id> | rollback | new <id> --from <id> | delete <id>
-noctis profile export <id> <file.noctisprofile> | import <file>
+noctis profile export <id> <file.noctisprofile> | import <file> | set <id> <key> <json> | rename <id> <name>
 noctis security list | current | apply daily|secure-network|lockdown
 noctis net kill | restore | status             # emergency cut (all links + radios)
 noctis vpn list | up <name> | down | killswitch on|off | status
-noctis wallpaper set <path> [--monitor NAME] [--profile ID] | next | list | pause | resume | status
+noctis wallpaper set <path> [--monitor NAME] [--profile ID] | next | list | pause | resume | status | settings
+noctis theme show | set-palette | set-icons | set-fonts | reset
 noctis theme from-wallpaper [<path>] | set-scheme dark|light | set-accent <hex>
 noctis boot mode cinematic|performance | status
 noctis boot menu --timeout N --default fedora|windows|saved
-noctis brand set-name <name> | set-logo <svg>
+noctis brand set-name <name> | set-logo <svg> | set-avatar <image>
 noctis module list | info <id> | install <id> | remove <id>
-noctis backup snapshot <desc> | list | restore-config <id> | external <target>
-noctis update check | apply | status
+noctis backup snapshot <desc> | list [--admin] | config | restore-config <id> | restore-snapshot <N> | external <target>
+noctis update check | apply [--offline] | status | auto [on|off]
 noctis doctor                                  # security / privacy / health checks
 noctis config validate | reset <component>
+noctis session prepare | start | menu | tiles       # called by the Hyprland session
+noctis capture ... | welcome status|done
 ```
+
+`theme --json` also returns the colour tokens under `tokens`: the token `ok` collides with the `ok` of the answer.
 
 Privileged actions are executed by `noctis-helper <verb> ...` through `pkexec`. The helper
 accepts a fixed allow-list of verbs and validates every argument; it never runs a shell.
@@ -146,6 +151,8 @@ Ids: `daily`, `secure-network`, `lockdown`. Definitions:
  "vpn": {"active": false, "name": null, "killswitch": false},
  "network_cut": false, "usbguard": "off", "updated": "2026-12-14T15:00:00Z"}
 ```
+
+It may also contain `degraded` (Noctis packet filter tables that are missing) and `blocked_connections`.
 
 Leaving `lockdown` requires administrator authentication (polkit `auth_admin`). Entering any
 stricter mode and `noctis net kill` only require an active local session. `noctis net restore`
@@ -217,7 +224,8 @@ borders, btop, cava, fastfetch, hyprlock, GTK (adw-gtk3 + `gtk.css`), Qt (qt6ct 
 | `boot/plymouth/<theme>/` | `/usr/share/plymouth/themes/<theme>/` |
 | `login/sddm/noctis/` | `/usr/share/sddm/themes/noctis/` |
 | `wallpapers/` | `/usr/share/noctis/wallpapers/` |
-| `modules/*.json` | `/usr/share/noctis/modules/` |
+| `modules/*.json`, `modules/locks/` | `/usr/share/noctis/modules/` |
+| `docs/`, `security/*.md` | `/usr/share/doc/noctis/`, `/usr/share/doc/noctis/security/` |
 | `branding/` | `/usr/share/noctis/branding/` |
 | `desktop/kde/rootfs/`, `boot/rootfs/`, `login/rootfs/` | `/` |
 | `installer/keys/` | `/usr/share/noctis/keys/` (`trusted-keys.json`, pinned keys) |
@@ -236,6 +244,13 @@ ISO additions to the official Fedora netinst image:
 
 Login manager: **SDDM** (Fedora package, themeable in QML). The Plasma Login Manager 6.8 package
 ships no theme directory, so it cannot carry the requested welcome and profile animations.
+
+### Terminal layouts opened with the session
+
+`/usr/share/noctis/hypr/sessions/<id>.json`, named by `session.layout_preset` of a graphics profile: `schema`, `id`,
+`name`, `description`, `workspace` (1-9), `focus` (tile id) and `tiles`, opened in order. A tile has `id`, `class` (exact
+window class, starts with `noctis-tile-`), `command` (argv, never a shell line) and, except the first one, `of`
+(parent tile), `split` (`right|down|left|up`) and `size` (fraction of the parent's area).
 
 ## 9. Third-party sources (exhaustive list — anything else needs a docs/PROVENANCE.md entry)
 
