@@ -10,6 +10,7 @@ Type=oneshot
 TimeoutStartSec=45s
 ExecStart=/usr/libexec/noctis/noctis-helper-state refresh
 StandardOutput=null
+StandardError=journal
 ProtectSystem=strict
 ReadWritePaths=-/run/noctis
 ProtectHome=yes

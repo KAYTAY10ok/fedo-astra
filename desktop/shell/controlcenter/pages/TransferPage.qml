@@ -86,7 +86,7 @@ Page {
 
     Group {
         title: "Réinitialiser"
-        note: "La configuration actuelle est archivée avant chaque réinitialisation : voyez « Sauvegarde et restauration »."
+        note: "La configuration actuelle est archivée avant chaque réinitialisation : voyez « Sauvegardes »."
         inset: 16
         spacingInside: 14
 

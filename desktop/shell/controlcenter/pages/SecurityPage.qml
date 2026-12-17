@@ -83,7 +83,7 @@ Page {
 
             Txt {
                 color: Security.state.selinux === "enforcing" ? Theme.ok : Security.known ? Theme.danger : Theme.fgDim
-                text: Security.state.selinux === "enforcing" ? "Actif (enforcing)" : Security.state.selinux || "Inconnu"
+                text: Security.state.selinux === "enforcing" ? "Actif (enforcing)" : ({ permissive: "Permissif : rien n'est bloqué", disabled: "Désactivé" })[Security.state.selinux] || "Inconnu"
             }
         }
 
@@ -93,7 +93,7 @@ Page {
 
             Txt {
                 color: Security.state.firewall === "running" ? Theme.ok : Security.known ? Theme.danger : Theme.fgDim
-                text: Security.state.firewall === "running" ? "Actif" : Security.state.firewall || "Inconnu"
+                text: Security.state.firewall === "running" ? "Actif" : Security.state.firewall === "stopped" ? "Arrêté" : Security.state.firewall || "Inconnu"
             }
         }
 
@@ -103,6 +103,7 @@ Page {
             detail: Security.vpn.killswitch ? "Le trafic hors du tunnel est bloqué." : ""
 
             Txt {
+                anchors.verticalCenter: parent.verticalCenter
                 color: Security.vpn.active ? Theme.fg : Theme.fgDim
                 text: Security.vpn.active ? Security.vpn.name || "Actif" : "Inactif"
             }

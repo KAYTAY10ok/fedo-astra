@@ -2,7 +2,6 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import qs.services
-import qs.components
 
 // Popover hanging from the bar. The surface covers the screen to catch outside clicks, but its
 // input region leaves the bar free so that another indicator can be opened directly.

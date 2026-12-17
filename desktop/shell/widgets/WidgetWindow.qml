@@ -11,6 +11,7 @@ PanelWindow {
 
     required property var modelData
     readonly property bool editing: Ui.editWidgets
+    property bool typing: false
     readonly property var monitor: Hypr.available ? Hyprland.monitorFor(modelData) : null
     readonly property var workspace: monitor ? monitor.activeWorkspace : null
     readonly property bool hiddenByFullscreen: workspace !== null && workspace.hasFullscreen
@@ -36,7 +37,9 @@ PanelWindow {
     }
 
     function collect(): void {
-        hot = Array.from({ length: board.count }, (_, i) => board.itemAt(i)).filter(i => i && i.interactive && i.visible).map(i => i.zone);
+        const shown = Array.from({ length: board.count }, (_, i) => board.itemAt(i)).filter(i => i && i.interactive && i.visible);
+        hot = shown.map(i => i.zone);
+        typing = shown.some(i => i.typing);
     }
 
     screen: modelData
@@ -50,7 +53,7 @@ PanelWindow {
     }
     WlrLayershell.namespace: "noctis-widget"
     WlrLayershell.layer: editing ? WlrLayer.Overlay : WlrLayer.Bottom
-    WlrLayershell.keyboardFocus: editing ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: editing ? WlrKeyboardFocus.Exclusive : typing ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
     // Only the widgets that react to clicks take the pointer; the desktop keeps the rest.
     mask: editing ? null : clicks
 
@@ -64,7 +67,8 @@ PanelWindow {
         anchors.fill: parent
         visible: opacity > 0
         opacity: root.editing ? 1 : 0
-        color: Theme.veil
+        // The light veil hides the wallpaper, which is what widgets are placed against.
+        color: Theme.dark ? Theme.veil : Theme.alpha(Theme.bg, 0.45)
 
         Behavior on opacity {
             NumberAnimation {
@@ -78,6 +82,7 @@ PanelWindow {
 
         anchors.fill: parent
         active: root.editing
+        focus: true
         z: 2
 
         sourceComponent: WidgetEditor {
@@ -103,6 +108,7 @@ PanelWindow {
             onZoneChanged: Qt.callLater(root.collect)
             onVisibleChanged: Qt.callLater(root.collect)
             onInteractiveChanged: Qt.callLater(root.collect)
+            onTypingChanged: Qt.callLater(root.collect)
         }
     }
 }

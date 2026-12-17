@@ -27,6 +27,14 @@ FloatingWindow {
     visible: Ui.welcomeOpen
     // Closing the window is a way to skip the assistant, not a reason to show it at every login.
     onClosed: finish()
+    Component.onCompleted: {
+        // Chosen once: a window must not change size when the focus moves to another screen.
+        const screen = Ui.focusedScreen;
+        if (screen) {
+            implicitWidth = Math.min(1080, screen.width - 120);
+            implicitHeight = Math.min(740, screen.height - 140);
+        }
+    }
 
     function go(to: int): void {
         index = Math.max(0, Math.min(Steps.STEPS.length - 1, to));
@@ -34,6 +42,9 @@ FloatingWindow {
     }
 
     function finish(): void {
+        // shell.qml tells the CLI when the preference changes; it does not when the assistant is run again.
+        if (Prefs.get("welcomeDone") === true)
+            Cli.noctis(["welcome", "done"], null, { silent: true });
         Prefs.set("welcomeDone", true);
         Ui.welcomeOpen = false;
     }

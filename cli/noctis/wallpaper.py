@@ -1,7 +1,8 @@
 """Wallpapers: choice per profile and per monitor, and the programs that draw them.
 
-swww draws pictures and GIF, mpvpaper draws videos. What is on screen is recorded in
-$XDG_RUNTIME_DIR/noctis/wallpaper.json, shared with the daemon (wallpaperd) that pauses animations.
+awww (or swww, its name until October 2025) draws pictures and GIF, mpvpaper draws videos.
+What is on screen is recorded in $XDG_RUNTIME_DIR/noctis/wallpaper.json, shared with the daemon
+(wallpaperd) that pauses animations.
 """
 import contextlib
 import json
@@ -96,28 +97,36 @@ def monitors():
     return [item for item in answer if not item.get("disabled")] if isinstance(answer, list) else []
 
 
-def _swww_ready():
-    if util.run(["swww", "query"], timeout=5).returncode == 0:
-        return True
-    if not util.have("swww-daemon"):
-        return False
-    util.spawn(["swww-daemon", "--no-cache"])
+def painter():
+    """Installed program that draws still pictures. Both understand the same commands."""
+    return next((name for name in ("awww", "swww") if util.have(name) and util.have(f"{name}-daemon")), None)
+
+
+def _painter_ready():
+    """Start the daemon of the painter when needed."""
+    name = painter()
+    if name is None:
+        raise NoctisError("Ni awww ni swww n'est installé : fond d'écran inchangé.")
+    if util.run([name, "query"], timeout=5).returncode == 0:
+        return
+    util.spawn([f"{name}-daemon", "--no-cache"])
     for _ in range(60):
         time.sleep(0.05)
-        if util.run(["swww", "query"], timeout=5).returncode == 0:
-            return True
-    return False
+        if util.run([name, "query"], timeout=5).returncode == 0:
+            return
+    raise NoctisError(f"{name}-daemon ne démarre pas : fond d'écran inchangé.")
 
 
-def _swww(monitor, path, fade):
-    command = ["swww", "img", "--outputs", monitor, "--resize", "crop"]
+def _paint(monitor, path, fade):
+    name = painter() or "swww"
+    command = [name, "img", "--outputs", monitor, "--resize", "crop"]
     if fade:
         command += ["--transition-type", "fade", "--transition-duration", "1.1", "--transition-fps", "60", "--transition-bezier", ".3,0,.2,1"]
     else:
         command += ["--transition-type", "none"]
     result = util.run([*command, path], timeout=60)
     if result.returncode != 0:
-        raise NoctisError(f"swww : {(result.stderr.strip().splitlines() or ['échec'])[-1]}")
+        raise NoctisError(f"{name} : {(result.stderr.strip().splitlines() or ['échec'])[-1]}")
 
 
 def mpv_options(monitor, fps):
@@ -157,7 +166,7 @@ def show(profile, document, fade=True):
     fps = int((profile.get("wallpaper") or {}).get("fps_limit", 30))
     with util.lock("wallpaper", 30):
         record = shown()
-        outputs, ready = record["outputs"], None
+        outputs, ready = record["outputs"], False
         for name in [name for name in outputs if name not in {screen["name"] for screen in screens}]:
             _stop(outputs.pop(name))
         for screen in screens:
@@ -173,11 +182,12 @@ def show(profile, document, fade=True):
             if same and (kind != "video" or _alive(previous)):
                 result[name] = path
                 continue
-            if ready is None and not (ready := _swww_ready()):
-                raise NoctisError("swww-daemon ne démarre pas : fond d'écran inchangé.")
-            # The frame of a video goes to swww first: no black flash while mpv starts, and
+            if not ready:
+                _painter_ready()
+                ready = True
+            # The frame of a video is painted first: no black flash while mpv starts, and
             # something to show when it stops.
-            _swww(name, media.still(path) if kind == "video" else path, fade)
+            _paint(name, media.still(path) if kind == "video" else path, fade)
             entry = {"path": path, "type": kind, "paused": [], "fps": None}
             if kind == "video":
                 if not util.have("mpvpaper"):
@@ -200,9 +210,9 @@ def set_paused(monitor, entry, reasons):
         return False
     if entry["type"] == "video":
         return mpv(monitor, "set_property", "pause", bool(reasons))
-    # swww has no pause: a still frame replaces the GIF, and the GIF comes back on resume.
+    # The painter has no pause: a still frame replaces the GIF, and the GIF comes back on resume.
     with contextlib.suppress(NoctisError):
-        _swww(monitor, media.still(entry["path"]) if reasons else entry["path"], False)
+        _paint(monitor, media.still(entry["path"]) if reasons else entry["path"], False)
     return True
 
 

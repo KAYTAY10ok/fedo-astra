@@ -7,6 +7,9 @@ rules=/var/lib/noctis/nft
 conf=/etc/noctis/security.conf
 status=0
 
+# The unit has 20 seconds: a stuck nft must leave enough time for the fallbacks below.
+nft() { timeout 5 nft "$@"; }
+
 # Nothing but loopback. Used when a ruleset that must exist cannot be loaded.
 block_everything() {
     nft -f - <<'NFT'

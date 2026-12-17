@@ -22,6 +22,8 @@ export HOME=$work/home XDG_RUNTIME_DIR=$work/run PATH=$work/bin:$PATH
 export XDG_CONFIG_HOME=$HOME/.config XDG_STATE_HOME=$HOME/.local/state XDG_CACHE_HOME=$HOME/.cache XDG_DATA_HOME=$HOME/.local/share
 export NOCTIS_PREFIX=$work/prefix
 export LANG=fr_FR.UTF-8 LIBGL_ALWAYS_SOFTWARE=1 QT_QPA_PLATFORM=wayland QT_LOGGING_RULES="qt.qpa.*=false"
+# The host may point PulseAudio clients at its own server (WSLg does).
+export PULSE_SERVER=unix:$work/run/pulse/native
 unset DISPLAY WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE
 
 exec dbus-run-session -- bash "$here/inner.sh" "$work" "$here"

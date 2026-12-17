@@ -1,6 +1,5 @@
 import QtQuick
 import qs.services
-import qs.components
 
 // Always visible, whatever the bar style: security level, VPN and emergency cut.
 BarPill {

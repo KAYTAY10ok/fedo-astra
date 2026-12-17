@@ -1,6 +1,5 @@
 import QtQuick
 import qs.services
-import qs.components
 
 BarPill {
     id: root

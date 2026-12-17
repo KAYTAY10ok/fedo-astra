@@ -24,7 +24,8 @@ Singleton {
     FileView {
         id: config
 
-        readonly property string content: "[general]\nbars = " + root.bars + "\nframerate = 30\nsleep_timer = 5\n" + "[input]\nmethod = pipewire\nsource = auto\n" + "[output]\nmethod = raw\nraw_target = /dev/stdout\ndata_format = ascii\nascii_max_range = 100\nchannels = mono\n" + "[smoothing]\nnoise_reduction = 70\n"
+        // Fedora builds cava without its PipeWire input: pipewire-pulseaudio answers the pulse one.
+        readonly property string content: "[general]\nbars = " + root.bars + "\nframerate = 30\nsleep_timer = 5\n" + "[input]\nmethod = pulse\nsource = auto\n" + "[output]\nmethod = raw\nraw_target = /dev/stdout\ndata_format = ascii\nascii_max_range = 100\nchannels = mono\n" + "[smoothing]\nnoise_reduction = 70\n"
 
         path: Paths.runtime + "/cava.conf"
         preload: false
@@ -43,8 +44,9 @@ Singleton {
                 root.levels = values.map(v => Number(v) / 100 || 0);
             }
         }
-        onExited: code => {
-            if (code !== 0 && root.wanted)
+        // A non-zero status that follows our own SIGTERM is not a failure.
+        onExited: (code, status) => {
+            if (code !== 0 && status === 0)
                 root.missing = true;
         }
     }

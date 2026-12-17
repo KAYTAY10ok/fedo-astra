@@ -10,6 +10,8 @@ Item {
 
     required property var entry
     property bool live: true
+    // Set by a widget that shows a text field: the desktop layer then accepts the keyboard after a click.
+    property bool typing: false
     property string icon: ""
     property string title: ""
     property string note: ""
@@ -27,7 +29,8 @@ Item {
         anchors.fill: parent
         visible: root.framed
         radius: Theme.radiusCard
-        color: Theme.alpha(Theme.bg, root.option("opacity"))
+        // Dark text needs more body behind it: wallpapers are often darker than a light surface.
+        color: Theme.alpha(Theme.bg, Theme.dark ? root.option("opacity") : Math.sqrt(root.option("opacity")))
         border.width: 1
         border.color: Theme.lineStrong
     }

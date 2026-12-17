@@ -16,9 +16,9 @@ FocusScope {
     readonly property int grid: 8
     readonly property var selection: Board.selected >= 0 ? Board.entries[Board.selected] || null : null
     readonly property rect selectionBox: selection ? Board.rect(Board.at(Board.selected), width, height) : Qt.rect(0, 0, 0, 0)
-    readonly property bool drawerOnLeft: drawer === "options" && selectionBox.x + selectionBox.width / 2 > width / 2
 
     focus: true
+    Component.onCompleted: forceActiveFocus()
     onSelectionChanged: {
         if (selection === null && drawer === "options")
             drawer = "";
@@ -63,8 +63,8 @@ FocusScope {
             return box;
         const others = Board.entries.filter((e, i) => i !== index && e.enabled !== false && Board.onScreen(e, screen.name)).map(e => Board.rect(e, width, height));
         const pick = (near, far, start, size) => near && far ? [start, start + size, start + size / 2] : near ? [start] : far ? [start + size] : [];
-        const h = stick(pick(edges.left, edges.right, box.x, box.width), [width / 2, ...others.flatMap(o => [o.x, o.x + o.width])], edges.left ? box.x : box.x + box.width);
-        const v = stick(pick(edges.top, edges.bottom, box.y, box.height), [height / 2, ...others.flatMap(o => [o.y, o.y + o.height])], edges.top ? box.y : box.y + box.height);
+        const h = stick(pick(edges.left, edges.right, box.x, box.width), [width / 2, ...[].concat(...others.map(o => [o.x, o.x + o.width]))], edges.left ? box.x : box.x + box.width);
+        const v = stick(pick(edges.top, edges.bottom, box.y, box.height), [height / 2, ...[].concat(...others.map(o => [o.y, o.y + o.height]))], edges.top ? box.y : box.y + box.height);
         guides = [{ vertical: true, at: h.stop }, { vertical: false, at: v.stop }].filter(g => g.at >= 0);
         const left = box.x + (edges.left ? h.gap : 0);
         const right = box.x + box.width + (edges.right ? h.gap : 0);
@@ -268,11 +268,19 @@ FocusScope {
 
         // Keeps its content during the closing animation.
         property string shown: "catalog"
+        property bool onLeft: true
+
+        // Away from the widget being configured. New widgets appear on the right, hence a catalogue on the left.
+        Binding on onLeft {
+            when: root.drawer !== ""
+            value: root.drawer === "catalog" || root.selectionBox.x + root.selectionBox.width / 2 > root.width / 2
+            restoreMode: Binding.RestoreNone
+        }
 
         visible: opacity > 0
         opacity: root.drawer === "" ? 0 : 1
         z: 3
-        x: root.drawerOnLeft ? 24 : root.width - width - 24
+        x: onLeft ? 24 : root.width - width - 24
         y: 24
         width: 320
         height: shown === "options" ? Math.min(options.height + 78, root.height - 130) : root.height - 130
@@ -447,10 +455,20 @@ FocusScope {
         }
     }
 
+    Rectangle {
+        anchors.centerIn: advice
+        width: advice.width + 24
+        height: 24
+        radius: 12
+        color: Theme.alpha(Theme.bgAlt, 0.8)
+    }
+
     Txt {
+        id: advice
+
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: 92
+        anchors.bottomMargin: 94
         kind: "caption"
         text: Board.entries.length === 0 ? "Aucun widget : commencez par en ajouter un." : "Glissez pour déplacer, tirez un bord pour redimensionner, double-cliquez pour les options."
     }

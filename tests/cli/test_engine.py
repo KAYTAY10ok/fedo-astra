@@ -58,6 +58,13 @@ class Activation(Case):
         for point in ("../rollback", "absent", ".x", "a/b"):
             self.ask("profile", "rollback", point, code=1)
 
+    def test_a_copy_keeps_the_chosen_colours(self):
+        self.ask("profile", "apply", "mono")
+        self.ask("theme", "set-scheme", "light")
+        self.ask("profile", "new", "copie", "--from", "mono")
+        self.ask("profile", "apply", "copie")
+        self.assertEqual(self.ask("theme", "show")["scheme"], "light")
+
     def test_rollback_restores_an_edited_profile(self):
         self.ask("profile", "new", "perso", "--from", "mono")
         self.ask("profile", "apply", "perso")
@@ -146,6 +153,15 @@ class Verification(Case):
             self.assertIn("broken", self.ask("profile", "apply", "dev", code=1)["error"])
         self.assertEqual(self.tree(), before)
         self.assertEqual(state.current_profile(), "mono")
+
+
+    def test_mistakes_of_the_user_file_do_not_block_a_profile(self):
+        self.ask("profile", "apply", "mono")
+        answers = iter([[], ["/home/a/.config/hypr/user.lua:25: boom\nstack traceback:\n/usr/share/noctis/hypr/init.lua:50: x"]])
+        with mock.patch.object(hypr, "running", return_value=True), mock.patch.object(hypr, "reload", return_value=True), \
+                mock.patch.object(hypr, "config_errors", side_effect=lambda: next(answers)), mock.patch.object(hypr, "query", return_value=[]):
+            self.assertIn("user.lua:25: boom", " ".join(self.ask("profile", "apply", "dev")["warnings"]))
+        self.assertEqual(state.current_profile(), "dev")
 
 
 class Files(Case):

@@ -57,8 +57,9 @@ Singleton {
         Pipewire.preferredDefaultAudioSource = node;
     }
 
+    // Link groups report their state only once they are bound.
     PwObjectTracker {
-        objects: [...root.sinks, ...root.sources, ...root.streams]
+        objects: [...root.sinks, ...root.sources, ...root.streams, ...tracker.linkGroups]
     }
 
     PwNodeLinkTracker {

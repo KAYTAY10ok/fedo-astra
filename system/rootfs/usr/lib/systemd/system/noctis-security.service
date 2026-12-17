@@ -20,6 +20,7 @@ TimeoutStartSec=20s
 ExecStart=-/usr/libexec/noctis/noctis-firewall-load
 ExecStart=/usr/libexec/noctis/noctis-helper-boot early
 StandardOutput=null
+StandardError=journal
 ProtectHome=yes
 
 [Install]

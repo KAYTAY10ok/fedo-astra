@@ -7,16 +7,29 @@ import "../parts"
 Page {
     id: root
 
-    readonly property var swatches: ["#d8d8d8", "#ffffff", "#9a9aa2", "#b9c4d6", "#a9c1b4", "#d3c3a6", "#cdb0ad", "#b9b2d0"]
+    // The first one is the accent of the neutral palette.
+    readonly property var swatches: Theme.dark ? ["#d8d8d8", "#ffffff", "#9a9aa2", "#b9c4d6", "#a9c1b4", "#d3c3a6", "#cdb0ad", "#b9b2d0"] : ["#2b2b30", "#000000", "#5a5a62", "#3d5274", "#3b5f4c", "#6b5626", "#7a3f3a", "#564a80"]
     readonly property bool busy: Cli.isBusy("theme")
     readonly property string accent: Theme.hex(Theme.accent)
+    // What the user changed compared with the profile: {"scheme", "palette", "accent"}.
+    property var chosen: ({})
+    readonly property bool tinted: Theme.source !== "mono" || Boolean(chosen.accent)
 
     title: "Couleurs"
     detail: "La palette s'applique au bureau, aux terminaux et aux applications GTK et Qt. Le contraste des textes est toujours vérifié."
 
     function theme(args: var): void {
-        Cli.noctis(["theme", ...args], null, { key: "theme", title: "Couleurs non appliquées" });
+        Cli.noctis(["theme", ...args], refresh, { key: "theme", title: "Couleurs non appliquées" });
     }
+
+    function refresh(): void {
+        Cli.noctis(["theme", "show"], result => {
+            if (result.ok)
+                root.chosen = result.data.chosen || {};
+        }, { silent: true });
+    }
+
+    Component.onCompleted: refresh()
 
     Group {
         title: "Apparence"
@@ -32,6 +45,14 @@ Page {
         SettingRow {
             title: "Couleurs du fond d'écran"
             detail: Theme.source === "mono" ? "Palette neutre : noir, blanc et gris." : "La palette actuelle est calculée à partir du fond d'écran."
+
+            Btn {
+                visible: root.tinted
+                kind: "ghost"
+                text: "Palette neutre"
+                enabled: !root.busy
+                onClicked: root.theme(["set-palette", "mono"])
+            }
 
             Btn {
                 icon: "palette"

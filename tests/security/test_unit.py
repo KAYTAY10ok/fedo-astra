@@ -405,6 +405,30 @@ class Profiles(Sandbox):
         self.assertEqual((answer["ok"], answer["state"]["degraded"]), (False, ["noctis_egress", "noctis_killswitch"]))
         self.assertTrue(closed.exists())
 
+    def test_boot_writes_damaged_rules_again(self):
+        loaded = []
+
+        def check(text):
+            if not text.rstrip().endswith("}"):
+                raise HelperError("nft")
+
+        self.replace(firewall, "load_ruleset", loaded.append)
+        self.replace(firewall, "loaded_tables", lambda: {firewall.EGRESS, firewall.KILLSWITCH})
+        self.replace(firewall, "check_ruleset", mock.Mock(side_effect=check))
+        self.replace(security, "collect_state", lambda *_args: {})
+        self.file(f"{security.EGRESS_LIST}/essai.conf", "tcp 2222\n")
+        self.file(security.APPLIED, json.dumps({"profile": "secure-network"}))
+        security.write_conf(profile="secure-network", killswitch=True)
+        saved = self.file(security.EGRESS_RULES, "table inet noctis_egress {\n  chain output {")
+        killswitch = self.file(security.KILLSWITCH_RULES, "table inet")
+        security.verb_boot_late([])
+        self.assertIn("2222", saved.read_text())
+        self.assertIn(firewall.render_killswitch([], []), loaded)
+        self.assertEqual(killswitch.read_text(), firewall.render_killswitch([], []))
+        loaded.clear()
+        security.verb_boot_late([])
+        self.assertFalse([text for text in loaded if "noctis_egress" in text], "valid rules are not touched")
+
     def test_killswitch_facts(self):
         self.replace(firewall, "resolve", lambda host: {"new.example": ["192.0.2.1"]}.get(host, []))
         connections = [{"interface": "wg0", "endpoints": [firewall.Endpoint(host, "udp", 1) for host in ("new.example", "known.example", "lost.example", "192.0.2.4")]}]

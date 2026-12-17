@@ -289,13 +289,13 @@ PanelWindow {
                 }
 
                 MouseArea {
-                    id: area
+                    id: rowArea
 
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     onPositionChanged: mouse => {
-                        if (pointer.moved(area, mouse))
+                        if (pointer.moved(rowArea, mouse))
                             root.index = row.index;
                     }
                     onClicked: root.activate(row.index)

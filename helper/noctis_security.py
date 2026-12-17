@@ -851,13 +851,13 @@ def verb_killswitch(args):
         return {"killswitch": True, "interfaces": facts["interfaces"], "servers": len(facts["endpoints"]), "warnings": warnings, "state": state}
 
 
-def sync_killswitch(extra_interface=None):
+def sync_killswitch(extra_interface=None, reload=False):
     """Follow a tunnel interface that appeared, disappeared or was added to a connection."""
     if not killswitch_wanted():
         return
     before = core.read_json(core.path(KILLSWITCH_STATE), {}) or {}
     facts = collect_killswitch(firewall.vpn_connections(), before.get("hosts", {}), extra_interface)
-    if facts != before or firewall.KILLSWITCH not in firewall.loaded_tables():
+    if reload or facts != before or firewall.KILLSWITCH not in firewall.loaded_tables():
         install_killswitch(facts)
 
 
@@ -1035,6 +1035,23 @@ def verb_boot_early(args):
     return {"ok": not any(item.startswith("cannot") for item in problems), "problems": problems, "state": refresh(early=True)}
 
 
+def repair_egress(profile):
+    """After a start with a damaged file the built-in policy is loaded, which knows nothing of the
+    exceptions chosen by the owner: write the file again from its sources."""
+    saved = core.read_text(core.path(EGRESS_RULES), "")
+    try:
+        if f"table inet {firewall.EGRESS} {{" in saved:
+            firewall.check_ruleset(saved)
+            return
+    except HelperError:
+        pass
+    try:
+        Transition(profile).egress()
+        log("outbound policy rebuilt, its saved copy was unusable", syslog.LOG_WARNING)
+    except HelperError as error:
+        log(f"outbound policy not rebuilt, the built-in one stays: {error}", syslog.LOG_ERR)
+
+
 def verb_boot_late(args):
     """Later boot, once NetworkManager runs. A reboot always ends an emergency cut, although
     NetworkManager and systemd-rfkill both remember their last state."""
@@ -1052,10 +1069,14 @@ def verb_boot_late(args):
             transition.apply()
             for warning in transition.warnings:
                 log(f"profile {profile}: {warning}", syslog.LOG_WARNING)
-        elif profile == "lockdown":
-            # A radio added while the machine was off has no remembered "blocked" state.
-            Transition(profile).radios()
-        sync_killswitch()
+        else:
+            if core.STRICTNESS[profile] > 0:
+                repair_egress(profile)
+            if profile == "lockdown":
+                # A radio added while the machine was off has no remembered "blocked" state.
+                Transition(profile).radios()
+        # The early loader may have had to load a ruleset that blocks the VPN servers too.
+        sync_killswitch(reload=True)
         return {"state": refresh()}
 
 

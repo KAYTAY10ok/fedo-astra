@@ -3,9 +3,8 @@
 
 local shell = noctis.root:gsub("/hypr$", "") .. "/shell"
 
--- First executable found wins: the image ships one agent, users may prefer another.
+-- The authentication dialogs of KDE (package polkit-kde); its path changed with KDE Frameworks 6.
 local polkit_agents = {
-  "/usr/libexec/hyprpolkitagent",
   "/usr/libexec/kf6/polkit-kde-authentication-agent-1",
   "/usr/libexec/polkit-kde-authentication-agent-1",
 }

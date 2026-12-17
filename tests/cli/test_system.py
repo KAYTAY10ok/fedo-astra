@@ -6,7 +6,7 @@ from unittest import mock
 
 from support import Case
 
-from noctis import catalog, doctor, security, update, util
+from noctis import catalog, doctor, hypr, security, update, util
 
 FEDORA = "4F50A6114CD5C6976A7F1179655A4B02F577861E"
 COPR = "64BBBF013D1CA5E4BE5B0552C0431042 07862204"
@@ -70,6 +70,14 @@ class Doctor(Case):
             self.assertTrue(row["message"])
         self.assertEqual(sum(document["summary"].values()), len(document["checks"]))
         self.assertFalse([row for row in document["checks"] if "Vérification impossible" in row["message"]])
+
+    def test_errors_forgotten_by_hyprland_are_found_in_the_files(self):
+        with mock.patch.object(hypr, "running", return_value=True), mock.patch.object(hypr, "query", return_value=[""]):
+            with mock.patch.object(hypr, "verify", return_value=(True, ["~/.config/hypr/user.lua:3: boom\nstack"])):
+                row = self.check("desktop")
+            self.assertEqual((row["status"], row["message"]), ("warn", "À corriger : ~/.config/hypr/user.lua:3: boom"))
+            with mock.patch.object(hypr, "verify", return_value=(True, [])):
+                self.assertEqual(self.check("desktop")["status"], "ok")
 
     def test_a_broken_check_hides_nothing(self):
         broken = tuple((identifier, name, (lambda: 1 / 0) if identifier == "luks" else function, admin)

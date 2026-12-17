@@ -50,7 +50,7 @@ if [ -z "${NOCTIS_TEST_BARE:-}" ]; then
   sleep 0.5
 fi
 
-env | grep -E '^(HOME|XDG_|PATH|NOCTIS_|LANG|LIBGL|QT_|WAYLAND|SWAYSOCK|HYPRLAND|DBUS_)' | sed "s/^/export /; s/=\(.*\)/='\1'/" >"$work/env.sh"
+env | grep -E '^(HOME|XDG_|PATH|NOCTIS_|LANG|LIBGL|QT_|WAYLAND|SWAYSOCK|HYPRLAND|DBUS_|PULSE_)' | sed "s/^/export /; s/=\(.*\)/='\1'/" >"$work/env.sh"
 
 if [ -z "${NOCTIS_TEST_BARE:-}" ]; then bash "$here/clients.sh" "$work" >"$work/log/clients.log" 2>&1; fi
 

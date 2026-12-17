@@ -69,6 +69,11 @@ def config_errors():
     return [entry for entry in answer if isinstance(entry, str) and entry.strip()] if isinstance(answer, list) else []
 
 
+def from_user_file(error):
+    """True when the first place named by an error is the user's own file, which Noctis never writes."""
+    return "/hypr/user.lua:" in error.split("\n", 1)[0]
+
+
 def events():
     """Connected event socket (socket2), or None."""
     directory = _directory()

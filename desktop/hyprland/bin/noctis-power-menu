@@ -2,18 +2,11 @@
 # Power menu in rofi, used when the Noctis interface is not running.
 set -u
 
-entries=(
-  "Verrouiller la session" system-lock-screen
-  "Mettre en veille" system-suspend
-  "Fermer la session" system-log-out
-  "Redémarrer" system-reboot
-  "Éteindre" system-shutdown
-)
+entries=("Verrouiller la session" "Mettre en veille" "Fermer la session" "Redémarrer" "Éteindre")
 
 choice=$(
-  for ((index = 0; index < ${#entries[@]}; index += 2)); do
-    printf '%s\0icon\x1f%s\n' "${entries[index]}" "${entries[index + 1]}"
-  done | rofi -dmenu -i -no-custom -p Alimentation -show-icons -format i -theme-str 'listview { lines: 5; }'
+  printf '%s\n' "${entries[@]}" |
+    rofi -dmenu -i -no-custom -no-show-icons -p Alimentation -format i -theme-str "listview { lines: ${#entries[@]}; }"
 ) || exit 0
 
 case $choice in

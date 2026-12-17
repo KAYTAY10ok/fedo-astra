@@ -16,7 +16,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 # --- scripts -----------------------------------------------------------------------------------
-check "shellcheck" shellcheck -s bash -e SC1090,SC1091 boot/build.sh boot/rootfs/etc/grub.d/42_noctis \
+check "shellcheck" shellcheck -s bash -e SC1090,SC1091,SC2016 boot/build.sh boot/rootfs/etc/grub.d/42_noctis \
   boot/rootfs/usr/libexec/noctis/noctis-boot-entry boot/rootfs/usr/lib/kernel/install.d/96-noctis-boot-entry.install \
   tests/boot/check.sh tests/boot/greeter.sh tests/boot/plymouth.sh
 
@@ -32,7 +32,10 @@ theme_is_complete() { # theme.txt
     else
       [[ -s "$dir/$file" ]] || { echo "missing $file"; status=1; }
     fi
-  done < <(sed -nE 's/^ *(file|selected_item_pixmap_style|scrollbar_thumb) *= *"([^"]+)".*/\2/p' "$1")
+  done < <(sed -nE 's/^ *(file|item_pixmap_style|selected_item_pixmap_style|scrollbar_thumb) *= *"([^"]+)".*/\2/p' "$1")
+  for file in bar_n bar_c bar_s fill_c; do
+    [[ -s "$dir/$file.png" ]] || { echo "missing $file.png"; status=1; }
+  done
   # GRUB silently falls back to its default font when a name does not match.
   while read -r font; do
     grep -qazF "$font" boot/grub/noctis/*.pf2 boot/grub/noctis/f/*.pf2 || { echo "no pf2 is named $font"; status=1; }
@@ -125,4 +128,8 @@ options_exist() {
 check "every option of the theme is in theme.conf" options_exist
 
 echo
-((failures == 0)) && echo "all checks passed" || { echo "$failures check(s) failed"; exit 1; }
+if ((failures > 0)); then
+  echo "$failures check(s) failed"
+  exit 1
+fi
+echo "all checks passed"

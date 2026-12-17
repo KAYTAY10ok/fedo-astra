@@ -5,6 +5,8 @@ import qs.components
 Tile {
     id: root
 
+    typing: !Weather.enabled
+
     WeatherCard {
         width: parent.width
         visible: root.live

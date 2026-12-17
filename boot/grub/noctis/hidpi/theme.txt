@@ -36,18 +36,19 @@ message-bg-color: "#000000"
   left = 50%-600
   top = 29%
   width = 1200
-  height = 57%
+  height = 59%
   item_font = "Noctis Text Regular 36"
   item_color = "#8c8c8c"
   selected_item_font = "Noctis Strong Regular 36"
   selected_item_color = "#ffffff"
+  item_pixmap_style = "item_*.png"
   selected_item_pixmap_style = "select_*.png"
   icon_width = 88
   icon_height = 88
-  item_height = 116
-  item_padding = 33
+  item_height = 88
+  item_padding = 11
   item_icon_space = 33
-  item_spacing = 11
+  item_spacing = 48
   scrollbar = true
   scrollbar_width = 4
   scrollbar_thumb = "scroll_*.png"
@@ -56,13 +57,13 @@ message-bg-color: "#000000"
 + progress_bar {
   id = "__timeout__"
   left = 50%-300
-  top = 90%
+  top = 90%-32
   width = 600
-  height = 4
+  height = 64
   show_text = false
-  fg_color = "#f2f2f2"
-  bg_color = "#262626"
-  border_color = "#262626"
+  font = "Noctis Text Regular 27"
+  bar_style = "bar_*.png"
+  highlight_style = "fill_*.png"
 }
 
 + label {

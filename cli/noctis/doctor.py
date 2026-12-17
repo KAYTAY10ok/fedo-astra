@@ -315,9 +315,11 @@ def check_disk():
 def check_desktop():
     if not hypr.running():
         return "unknown", "Hyprland ne tourne pas dans cette session : configuration non vérifiée en direct", "noctis config validate"
-    errors = hypr.config_errors()
+    from . import configuration
+    # Hyprland forgets its errors as soon as a program changes an option: the files are checked too.
+    errors = hypr.config_errors() or configuration.validate()["errors"]
     if errors:
-        return "warn", f"Hyprland signale : {errors[0].splitlines()[0]}", "noctis config validate, puis corrigez ~/.config/hypr/user.lua"
+        return "warn", f"À corriger : {errors[0].splitlines()[0]}", "noctis config validate, puis corrigez ~/.config/hypr/user.lua"
     return "ok", "Configuration de Hyprland sans erreur", ""
 
 

@@ -16,6 +16,17 @@ Sheet {
     property var run: null
     readonly property string target: saving ? (nameField.text.trim() && !nameField.text.includes("/") ? folder + "/" + nameField.text.trim() : "") : selected
 
+    // A file of that name is already there: the button says so.
+    readonly property bool replacing: {
+        if (!saving || target === "")
+            return false;
+        for (let i = 0; i < files.count; i++) {
+            if (files.get(i, "filePath") === target)
+                return true;
+        }
+        return false;
+    }
+
     readonly property var places: [
         { name: "Dossier personnel", icon: "user", path: Paths.home },
         { name: "Images", icon: "image", path: pictures },
@@ -40,6 +51,9 @@ Sheet {
         saving = true;
         action = "Enregistrer";
         nameField.text = name;
+        nameField.input.forceActiveFocus();
+        // Typing replaces the name, not the extension.
+        nameField.input.select(0, name.includes(".") ? name.lastIndexOf(".") : name.length);
     }
 
     function start(heading: string, text: string, filter: var, callback: var): void {
@@ -90,8 +104,8 @@ Sheet {
             onClicked: root.close()
         },
         Btn {
-            kind: "primary"
-            text: root.action
+            kind: root.replacing ? "danger" : "primary"
+            text: root.replacing ? "Remplacer le fichier" : root.action
             enabled: root.target !== ""
             onClicked: root.confirm()
         }
@@ -112,7 +126,7 @@ Sheet {
     Column {
         id: side
 
-        width: 176
+        width: 196
         spacing: 2
 
         Repeater {

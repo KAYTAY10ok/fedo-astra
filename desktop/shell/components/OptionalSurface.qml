@@ -1,5 +1,4 @@
 import QtQuick
-import Quickshell
 import qs.services
 
 // A surface loaded from its own file. If that file is absent or broken, the problem is logged,

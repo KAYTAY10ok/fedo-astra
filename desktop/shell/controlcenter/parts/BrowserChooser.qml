@@ -4,27 +4,32 @@ import Quickshell
 import qs.services
 import qs.components
 
-// Default web browser among the installed ones.
+// Default web browser among the installed ones. xdg-settings does not know Hyprland and refuses to work there;
+// xdg-mime writes the associations that every application reads (~/.config/mimeapps.list).
 Column {
     id: root
 
     property string current: ""
     property string error: ""
-    readonly property var browsers: Apps.all.filter(a => a.categories.includes("WebBrowser"))
+    readonly property var browsers: Apps.all.filter(a => a.categories.includes("WebBrowser")).sort((a, b) => a.name.localeCompare(b.name))
 
-    function refresh(): void {
-        Cli.exec(["xdg-settings", "get", "default-web-browser"], result => current = result.text.trim().replace(/\.desktop$/, ""), null);
+    function refresh(callback: var): void {
+        Cli.exec(["xdg-mime", "query", "default", "x-scheme-handler/https"], result => {
+            root.current = result.text.trim().replace(/\.desktop$/, "");
+            if (callback)
+                callback();
+        }, null);
     }
 
     function choose(id: string): void {
-        Cli.exec(["xdg-settings", "set", "default-web-browser", id + ".desktop"], result => {
-            error = result.ok ? "" : result.error || "xdg-settings a échoué";
-            refresh();
+        Cli.exec(["xdg-mime", "default", id + ".desktop", "x-scheme-handler/http", "x-scheme-handler/https", "text/html", "application/xhtml+xml"], result => {
+            // xdg-mime reports success even when it could not write its file: only reading back tells.
+            refresh(() => root.error = root.current === id ? "" : result.error || "Le choix n'a pas pu être enregistré.");
         }, { key: "browser" });
     }
 
     spacing: 2
-    Component.onCompleted: refresh()
+    Component.onCompleted: refresh(null)
 
     Repeater {
         model: root.browsers

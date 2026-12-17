@@ -8,4 +8,5 @@ Type=oneshot
 TimeoutStartSec=2min
 ExecStart=/usr/libexec/noctis/noctis-helper-boot network-event
 StandardOutput=null
+StandardError=journal
 ProtectHome=yes

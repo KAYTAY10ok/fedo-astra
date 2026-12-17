@@ -1,5 +1,6 @@
 """Session start, terminal layouts, animated wallpapers and configuration archives."""
 import io
+import itertools
 import json
 import os
 import tarfile
@@ -60,7 +61,7 @@ class Compositor:
     """Stands in for Hyprland: a program that starts opens its window at once."""
 
     def __init__(self, layout="dwindle"):
-        self.layout, self.windows, self.dispatched = layout, [], []
+        self.layout, self.windows, self.dispatched, self.addresses = layout, [], [], itertools.count(1)
 
     def query(self, name):
         return {"clients": self.windows, "activeworkspace": {"tiledLayout": self.layout}, "monitors": []}.get(name)
@@ -71,8 +72,12 @@ class Compositor:
             self.windows = [item for item in self.windows if item["address"] not in code]
         return True
 
+    def placements(self):
+        """What was asked of the layout: (parent, side) then the window placed there."""
+        return [code for code in self.dispatched if "preselect" in code or "float" in code or "splitratio" in code]
+
     def spawn(self, command, **_):
-        self.windows.append({"class": f"noctis-tile-{command[-1]}", "address": f"0x{len(self.windows) + 1:x}", "mapped": True, "workspace": {"id": 1}})
+        self.windows.append({"class": f"noctis-tile-{command[-1]}", "address": f"0x{next(self.addresses):x}", "mapped": True, "workspace": {"id": 1}})
 
 
 class Tiles(Case):
@@ -134,6 +139,56 @@ class Tiles(Case):
         self.desk.windows.pop(1)
         self.assertEqual(len(self.ask("session", "tiles", "sync")["opened"]), 1)
         self.assertEqual(sorted(self.classes()), everything)
+
+    def switch(self, before, after, shells):
+        """Sync from one preset to another while some terminals hold a shell."""
+        self.ask("profile", "apply", before)
+        self.ask("session", "start")
+        kept = {item["class"]: item["address"] for item in self.desk.windows if item["class"].removeprefix("noctis-tile-") in shells}
+        self.desk.dispatched.clear()
+        self.programs.clear()
+        self.ask("profile", "apply", after)
+        self.assertEqual([command[1:] for command in self.programs], [["session", "tiles", "sync"]])
+        running = lambda: {name.removeprefix("noctis-tile-") for name in self.classes()} - set(shells)
+        with mock.patch.object(session, "_running_tiles", running):
+            answer = self.ask("session", "tiles", "sync")
+            asked = len(self.desk.dispatched)
+            again = self.ask("session", "tiles", "sync")
+        self.assertEqual((again["opened"], again["closed"], len(self.desk.dispatched)), ([], [], asked), "a second sync has nothing to do")
+        self.assertTrue(kept.items() <= {item["class"]: item["address"] for item in self.desk.windows}.items(), "shells belong to the user")
+        return answer
+
+    def test_another_preset_is_arranged_anew(self):
+        answer = self.switch("mono", "cinematic", ["fetch"])
+        wanted = [tile["class"] for tile in session.preset("fibonacci-terminals")["tiles"]]
+        self.assertEqual(self.classes(), wanted, "every terminal is opened in the order of the new preset")
+        self.assertEqual((answer["closed"], sorted(answer["opened"])), (["gpu"], ["fetch"]))
+        self.assertFalse([code for code in self.desk.dispatched if "float" in code])
+
+    def test_shells_of_the_former_preset_keep_a_strip(self):
+        answer = self.switch("cinematic", "mono", ["fetch"])
+        wanted = [tile["class"] for tile in session.preset("mono-desk")["tiles"]]
+        self.assertEqual(self.classes(), ["noctis-tile-fetch", *wanted])
+        self.assertEqual(answer["closed"], [])
+        self.assertEqual(self.desk.placements()[:4], [
+            'hl.dsp.window.float({ action = "enable", window = "address:0x1" })', 'hl.dsp.window.float({ action = "disable", window = "address:0x1" })',
+            'hl.dsp.layout("preselect u")', 'hl.dsp.layout("splitratio 1.560 exact")'])
+
+    def test_shells_of_the_new_preset_take_their_place(self):
+        self.switch("mono", "cinematic", ["gpu", "system"])
+        placements = self.desk.placements()
+        shells = {item["class"]: item["address"] for item in self.desk.windows}
+        back = placements.index(f'hl.dsp.window.float({{ action = "disable", window = "address:{shells["noctis-tile-system"]}" }})')
+        self.assertEqual((placements[back - 1], placements[back + 1]), ('hl.dsp.layout("preselect r")', 'hl.dsp.layout("splitratio 1.000 exact")'))
+
+    def test_other_layouts_are_not_arranged(self):
+        self.desk.layout = "master"
+        self.switch("cinematic", "mono", ["fetch"])
+        self.assertEqual(self.desk.placements(), [])
+
+    def test_no_preset_closes_the_programs(self):
+        self.assertEqual(self.switch("mono", "performance", ["gpu"])["closed"], ["audio", "clock", "matrix", "system"])
+        self.assertEqual(self.classes(), ["noctis-tile-gpu"])
 
     def test_a_workspace_in_use_is_left_alone(self):
         self.ask("session", "prepare")
@@ -209,6 +264,21 @@ class Media(Case):
             file.write_bytes(data)
             self.assertEqual(media.kind(file), kind, data[:12])
         self.assertIsNone(media.kind(self.root))
+
+    def test_still_pictures_prefer_the_maintained_program(self):
+        self.assertIsNone(wallpaper.painter())
+        with self.assertRaisesRegex(NoctisError, "awww"):
+            wallpaper._painter_ready()
+        self.program("swww", "")
+        self.program("swww-daemon", "")
+        self.assertEqual(wallpaper.painter(), "swww")
+        self.program("awww", "")
+        self.assertEqual(wallpaper.painter(), "swww", "a client without its daemon is useless")
+        self.program("awww-daemon", "")
+        wallpaper._painter_ready()
+        wallpaper._paint("DP-1", "/a b.png", False)
+        self.assertEqual(self.calls("awww"), ["query", "img --outputs DP-1 --resize crop --transition-type none /a b.png"])
+        self.assertEqual(self.calls("swww"), [])
 
     def test_player_options_are_one_argument_without_audio(self):
         options = wallpaper.mpv_options("DP-1", 30)

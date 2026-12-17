@@ -52,6 +52,7 @@ google-noto-sans-fonts
 google-noto-color-emoji-fonts
 fontawesome-fonts-all
 sddm
+sddm-wayland-plasma
 # KDE Plasma fallback session
 plasma-desktop
 plasma-workspace

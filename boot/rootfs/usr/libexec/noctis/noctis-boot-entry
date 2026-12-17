@@ -90,12 +90,14 @@ EOF
 }
 
 label_rescue_entry() {
-  # GRUB picks the icon from the entry classes; Fedora gives the rescue image the normal one.
+  # GRUB picks the icon from the entry classes; Fedora gives the rescue image the normal one, and
+  # a title with the 32 characters of the machine id, too long for the menu.
   local file
   for file in "$entries"/*-0-rescue*.conf; do
     [[ -f "$file" ]] || continue
     grep -q '^grub_class[[:space:]]\+recovery' "$file" && continue
-    sed -i '0,/^grub_class[[:space:]]/s//grub_class recovery\n&/' "$file"
+    sed -i -e '0,/^grub_class[[:space:]]/s//grub_class recovery\n&/' \
+      -e "s/^\(title[[:space:]].*\)(0-rescue-[0-9a-f]*)/\1(0-rescue)/" "$file"
   done
 }
 

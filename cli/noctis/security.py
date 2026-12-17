@@ -58,7 +58,10 @@ def selinux():
 
 def _observed():
     """What an ordinary user can see when the helper has not written its report."""
-    active = [item for item in connections() if item["active"]] if util.have("nmcli") else []
+    try:
+        active = [item for item in connections() if item["active"]]
+    except NoctisError:
+        active = []  # no NetworkManager, hence no connection of its own
     firewall = util.run(["systemctl", "is-active", "firewalld.service"], timeout=8).stdout.strip() == "active"
     return {"profile": configured(), "selinux": selinux(), "firewall": "running" if firewall else "stopped", "panic": None,
             "vpn": {"active": bool(active), "name": active[0]["name"] if active else None, "killswitch": None},

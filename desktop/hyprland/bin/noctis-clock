@@ -1,5 +1,5 @@
 #!/bin/bash
-# Big pixel clock for a terminal. Bash built-ins only: it wakes up once per minute and never forks.
+# Big pixel clock for a terminal. Bash built-ins only: it wakes up once per minute.
 set -u
 
 # 3x5 glyphs, rows from top to bottom, one bit per pixel.
@@ -11,8 +11,8 @@ declare -A glyphs=(
 
 restore() { printf '\e[?25h\e[?1049l'; }
 trap 'restore; exit 0' EXIT INT TERM HUP
-# An empty handler is enough: the signal interrupts "read", and the loop draws again. Bash only
-# lets a trapped signal end "read" in POSIX mode.
+# An empty handler is enough: the signal interrupts "read", and the loop goes on. Bash only lets a
+# trapped signal end "read" in POSIX mode.
 set -o posix
 trap ':' WINCH
 printf '\e[?1049h\e[?25l'
@@ -68,12 +68,22 @@ draw() {
   fi
 }
 
+# A resize that lands between "draw" and "read" ends nothing, and the neighbours of a new tile resize
+# it several times in a row: the size is therefore checked every second until it has settled.
+size='' shown='' settled=0
 while true; do
   # checkwinsize refreshes LINES and COLUMNS after an external command or a subshell only.
   (:)
-  draw
-  printf -v second '%(%-S)T' -1
+  printf -v minute '%(%H:%M)T' -1
+  if [ "$size $shown" != "$LINES $COLUMNS $minute" ]; then
+    [ "$size" = "$LINES $COLUMNS" ] || settled=0
+    size="$LINES $COLUMNS" shown=$minute
+    draw
+  fi
+  printf -v wait '%(%-S)T' -1
+  wait=$((60 - 10#$wait))
+  if ((settled < 5)); then settled=$((settled + 1)) wait=1; fi
   key=''
-  IFS= read -rsn1 -t $((60 - second)) key
+  IFS= read -rsn1 -t "$wait" key
   [ "$key" = q ] && exit 0
 done

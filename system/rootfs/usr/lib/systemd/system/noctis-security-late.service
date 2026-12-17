@@ -11,6 +11,7 @@ RemainAfterExit=yes
 TimeoutStartSec=3min
 ExecStart=/usr/libexec/noctis/noctis-helper-boot late
 StandardOutput=null
+StandardError=journal
 ProtectHome=yes
 
 [Install]

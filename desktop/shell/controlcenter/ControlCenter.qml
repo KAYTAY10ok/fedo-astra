@@ -21,6 +21,14 @@ FloatingWindow {
     color: "transparent"
     visible: Ui.settingsOpen
     onClosed: Ui.settingsOpen = false
+    Component.onCompleted: {
+        // Chosen once: a window must not change size when the focus moves to another screen.
+        const screen = Ui.focusedScreen;
+        if (screen) {
+            implicitWidth = Math.min(1080, screen.width - 120);
+            implicitHeight = Math.min(740, screen.height - 140);
+        }
+    }
 
     function go(id: string): void {
         Ui.settingsPage = id;

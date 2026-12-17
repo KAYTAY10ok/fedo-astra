@@ -31,7 +31,7 @@ const PAGES = [
     { id: "levels", file: "LevelsPage", group: "Avancé", title: "Profils de sécurité", icon: "shield-lock", find: ["Quotidien", "Réseau sécurisé", "Verrouillage", "Détail des protections"] },
     { id: "services", file: "ServicesPage", group: "Avancé", title: "Services système", icon: "activity", find: ["systemd", "Services en échec"] },
     { id: "transfer", file: "TransferPage", group: "Avancé", title: "Importer et exporter", icon: "upload", find: ["Fichier .noctisprofile", "Sauvegarde externe", "Réinitialiser la configuration"] },
-    { id: "backup", file: "BackupPage", group: "Avancé", title: "Sauvegarde et restauration", icon: "history", find: ["Instantanés", "Snapshots", "Points de restauration"] },
+    { id: "backup", file: "BackupPage", group: "Avancé", title: "Sauvegardes", icon: "history", find: ["Sauvegarde et restauration", "Instantanés", "Snapshots", "Points de restauration"] },
     { id: "boot", file: "BootPage", group: "Avancé", title: "Démarrage", icon: "boot", find: ["GRUB", "Délai du menu", "Système par défaut", "Animation de démarrage"] },
     { id: "identity", file: "IdentityPage", group: "Avancé", title: "Identité", icon: "user", find: ["Nom du système", "Logo", "Photo de profil", "Avatar"] }
 ];

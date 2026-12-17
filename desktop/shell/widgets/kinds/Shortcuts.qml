@@ -12,15 +12,19 @@ Tile {
     readonly property bool labelled: option("labels") === true && body.height >= 66
     readonly property real side: Math.min(56, body.height - (labelled ? 20 : 0))
 
+    readonly property int capacity: Math.max(1, Math.floor((body.width + 12) / (cell + 12))) * Math.max(1, Math.floor((body.height + 12) / (side + (labelled ? 20 : 0) + 12)))
+    // The widget shows whole icons only: the first ones that fit.
+    readonly property var shown: ids.map(id => Apps.find(id)).filter(e => e).slice(0, capacity)
+
     Flow {
         id: flow
 
         anchors.centerIn: parent
-        width: Math.min(parent.width, root.ids.length * (root.cell + spacing) - spacing)
+        width: Math.min(parent.width, root.shown.length * (root.cell + spacing) - spacing)
         spacing: 12
 
         Repeater {
-            model: root.ids.map(id => Apps.find(id)).filter(e => e)
+            model: root.shown
 
             Item {
                 id: launcher

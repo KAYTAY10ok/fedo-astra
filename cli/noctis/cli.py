@@ -191,7 +191,8 @@ def profile_rollback(arguments):
 def profile_new(arguments):
     from . import profiles
     _own_account()
-    document = profiles.create(arguments.id, arguments.source, arguments.name, arguments.extend)
+    with util.lock():
+        document = profiles.create(arguments.id, arguments.source, arguments.name, arguments.extend)
     return {"id": document["id"], "name": document["name"], "path": str(profiles.location(document["id"]))}, \
         f"Profil « {document['name']} » créé : {paths.display(profiles.location(document['id']))}"
 
@@ -815,8 +816,10 @@ def session_tiles(arguments):
     else:
         enabled = not session.tiles_enabled() if arguments.action == "toggle" else arguments.action == "open"
         document = session.set_tiles(enabled)
-    return document, "Terminaux de session " + ("activés" if document["enabled"] else "désactivés") + \
-        (f" : {', '.join(document['open'])}" if document.get("open") else "")
+    text = "Terminaux de session activés" if document["enabled"] else "Terminaux de session désactivés"
+    if document.get("open"):
+        text += (" : " if document["enabled"] else ", restent ouverts ceux où vous avez un shell : ") + ", ".join(document["open"])
+    return document, text
 
 
 def _tool(name, *options, json_output=False):

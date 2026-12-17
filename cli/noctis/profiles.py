@@ -128,7 +128,20 @@ def create(identifier, source, name=None, extend=False):
     if errors:
         raise UsageError(errors[0], errors=errors)
     _write_user(document)
+    _copy_choices(source, identifier)
     return document
+
+
+def _copy_choices(source, identifier):
+    """The copy starts with the colours and the wallpaper that the user had chosen for the original."""
+    document = state.load()
+    changed = False
+    for table in (document["theme"], document["wallpaper"]["choices"]):
+        if source in table and identifier not in table:
+            table[identifier] = copy.deepcopy(table[source])
+            changed = True
+    if changed:
+        state.save(document)
 
 
 def delete(identifier):

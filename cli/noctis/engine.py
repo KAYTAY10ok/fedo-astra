@@ -164,6 +164,9 @@ def activate(document, reason, keep_point=True, merge=False):
     reloaded = _tell(changed, scheme)
     if reloaded.get("hyprland"):
         fresh = [entry for entry in hypr.config_errors() if entry not in before]
+        own = [entry for entry in fresh if hypr.from_user_file(entry)]
+        warnings = warnings + [f"Erreur dans votre fichier user.lua (noctis config validate) : {entry.splitlines()[0]}" for entry in own[:1]]
+        fresh = [entry for entry in fresh if entry not in own]
         if fresh and point:
             restore(point, tell=True)
             raise NoctisError(f"Hyprland a signalé une erreur, l'état précédent est revenu : {fresh[0]}", errors=fresh)

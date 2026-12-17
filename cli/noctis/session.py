@@ -16,6 +16,8 @@ from .errors import NoctisError
 TILE = re.compile(r"noctis-tile-[a-z0-9-]{1,40}")
 SIDES = {"right": "r", "down": "d", "left": "l", "up": "u"}
 OPEN_TIMEOUT = 6.0
+CLOSE_TIMEOUT = 3.0
+STRIP = 0.22  # height left to the shells that are not part of a preset
 
 
 # First files ----------------------------------------------------------------------------------
@@ -115,56 +117,100 @@ def _wait_for(name):
     return False
 
 
+def _wait_gone(clients):
+    """Until closed terminals left the screen, and their kitty process too when it has none left:
+    a kitty that is about to exit would swallow the request for the next terminal."""
+    names, deadline = {item["class"] for item in clients}, time.monotonic() + CLOSE_TIMEOUT
+    while time.monotonic() < deadline:
+        left = opened_tiles()
+        ending = {item.get("pid") for item in clients} - {item.get("pid") for item in left.values()} - {None}
+        if not names & left.keys() and not any(os.path.exists(f"/proc/{pid}") for pid in ending):
+            return
+        time.sleep(0.05)
+
+
 def _focus(name):
     return hypr.dispatch(f'hl.dsp.focus({{ window = "class:^({name})$" }})')
 
 
+def _float(client, floating):
+    action = "enable" if floating else "disable"
+    return hypr.dispatch(f'hl.dsp.window.float({{ action = "{action}", window = "address:{client["address"]}" }})')
+
+
 def ratio(tile):
-    """Argument of dwindle's "splitratio exact": the first child of a split gets ratio/2 of the area."""
+    """Argument of dwindle's "splitratio <ratio> exact": the first child of a split gets ratio/2 of the area."""
     share = tile["size"] if tile["split"] in ("left", "up") else 1 - tile["size"]
     return f"{2 * share:.3f}"
 
 
+def _workspace(document):
+    return document.get("workspace") if document.get("workspace") in range(1, 10) else 1
+
+
+def _in_use(workspace):
+    """True when the user tiled a window of his own there: rearranging that workspace would be rude."""
+    return any((item.get("workspace") or {}).get("id") == workspace and not item.get("floating")
+               and not TILE.fullmatch(str(item.get("class"))) for item in _clients())
+
+
 def open_tiles(document):
-    """Open the terminals of a preset that are not there yet. Returns (opened, missing)."""
-    workspace = document.get("workspace") if document.get("workspace") in range(1, 10) else 1
-    present = opened_tiles()
-    strangers = [item for item in _clients() if (item.get("workspace") or {}).get("id") == workspace
-                 and not TILE.fullmatch(str(item.get("class"))) and not item.get("floating")]
-    if strangers:
-        # The user is already working there: rearranging that workspace would be rude.
-        return [], []
-    if all(tile["class"] in present for tile in document["tiles"]):
-        return [], []
+    """Open the terminals of a preset that are not there yet. Returns (opened, missing).
+
+    Terminals that are already there are shells in use: they are kept and put back in their place,
+    or in a strip under the preset when they are not part of it.
+    """
+    workspace, present = _workspace(document), opened_tiles()
     hypr.dispatch(f"hl.dsp.focus({{ workspace = {workspace} }})")
-    active = hypr.query("activeworkspace") or {}
-    spiral = active.get("tiledLayout", "dwindle") == "dwindle"
+    spiral = (hypr.query("activeworkspace") or {}).get("tiledLayout", "dwindle") == "dwindle"
     classes = {tile["id"]: tile["class"] for tile in document["tiles"]}
-    done, missing = [], []
+    here = {name: item for name, item in present.items() if (item.get("workspace") or {}).get("id") == workspace}
+    laid, opened, missing, strip = set(), [], [], None
+
+    def place(name, show, of=None, where=None):
+        """Show a window, as a part of an earlier one when it is known."""
+        split = spiral and of in laid
+        if split:
+            _focus(of)
+            hypr.dispatch(f'hl.dsp.layout("preselect {SIDES[where["split"]]}")')
+        if not show():
+            return False
+        laid.add(name)
+        if split:
+            _focus(name)
+            hypr.dispatch(f'hl.dsp.layout("splitratio {ratio(where)} exact")')
+        return True
+
+    if spiral:
+        for client in here.values():
+            _float(client, True)
+        for name, client in here.items():
+            if name not in classes.values():
+                place(name, lambda client=client: _float(client, False), strip, {"split": "right", "size": 0.5})
+                strip = strip or name
     for tile in document["tiles"]:
-        if tile["class"] in present:
-            continue
-        placed = spiral and "of" in tile and classes[tile["of"]] in present
-        if placed:
-            _focus(classes[tile["of"]])
-            hypr.dispatch(f'hl.dsp.layout("preselect {SIDES[tile["split"]]}")')
-        command = [str(paths.asset(tile["command"][0])) if tile["command"][0].startswith("/") else tile["command"][0], *tile["command"][1:]]
-        try:
-            util.spawn(command)
-        except OSError:
-            missing.append(tile["id"])
-            continue
-        if not _wait_for(tile["class"]):
-            missing.append(tile["id"])
-            continue
-        present[tile["class"]] = True
-        done.append(tile["id"])
-        if placed:
-            _focus(tile["class"])
-            hypr.dispatch(f'hl.dsp.layout("splitratio exact {ratio(tile)}")')
-    if classes.get(document.get("focus")) in present:
-        _focus(classes[document["focus"]])
-    return done, missing
+        name, client = tile["class"], present.get(tile["class"])
+        of, where = (classes[tile["of"]], tile) if "of" in tile else (strip, {"split": "up", "size": 1 - STRIP})
+        if client is None:
+            if place(name, lambda tile=tile: _open(tile), of, where):
+                opened.append(tile["id"])
+            else:
+                missing.append(tile["id"])
+        elif spiral and name in here:
+            place(name, lambda client=client: _float(client, False), of, where)
+    focus = classes.get(document.get("focus"))
+    if focus in laid or focus in present:
+        _focus(focus)
+    return opened, missing
+
+
+def _open(tile):
+    program, *arguments = tile["command"]
+    try:
+        util.spawn([str(paths.asset(program)) if program.startswith("/") else program, *arguments])
+    except OSError:
+        return False
+    return _wait_for(tile["class"])
 
 
 def _running_tiles():
@@ -179,14 +225,12 @@ def _running_tiles():
     return found
 
 
-def close_tiles(keep=()):
-    """Close layout terminals except the classes in keep and those that hold a shell."""
-    closed, running = [], _running_tiles()
-    for name, client in opened_tiles().items():
-        identifier = name.removeprefix("noctis-tile-")
-        if name not in keep and identifier in running:
-            if hypr.dispatch(f'hl.dsp.window.close({{ window = "address:{client["address"]}" }})'):
-                closed.append(identifier)
+def close_tiles():
+    """Close the layout terminals, except those that hold a shell. Returns their windows."""
+    running = _running_tiles()
+    closed = [client for name, client in opened_tiles().items() if name.removeprefix("noctis-tile-") in running
+              and hypr.dispatch(f'hl.dsp.window.close({{ window = "address:{client["address"]}" }})')]
+    _wait_gone(closed)
     return closed
 
 
@@ -202,9 +246,19 @@ def sync_tiles():
         if not tiles_enabled():
             return {"opened": [], "missing": [], "closed": [], "enabled": False}
         document = wanted_preset(profiles.resolve(state.current_profile()))
-        closed = close_tiles({tile["class"] for tile in document["tiles"]} if document else ())
-        opened, missing = open_tiles(document) if document else ([], [])
-        return {"opened": opened, "missing": missing, "closed": closed, "enabled": True}
+        before, opened, missing = opened_tiles(), [], []
+        if document is None:
+            close_tiles()
+        elif not _in_use(_workspace(document)):
+            wanted = {tile["class"] for tile in document["tiles"]}
+            foreign = {f"noctis-tile-{name}" for name in _running_tiles()} & before.keys() - wanted
+            if foreign or wanted - before.keys():
+                # Places depend on the order of opening: the programs, which hold no state, start again.
+                close_tiles()
+                opened, missing = open_tiles(document)
+        after = opened_tiles()
+        return {"opened": [name for name in opened if f"noctis-tile-{name}" not in before], "missing": missing,
+                "closed": sorted(name.removeprefix("noctis-tile-") for name in before.keys() - after.keys()), "enabled": True}
 
 
 def tiles_status():

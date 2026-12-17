@@ -54,7 +54,7 @@ def play(preset):
             # dwindle: the first child of a split receives ratio/2 of the area.
             share = tile["size"] if tile["split"] in ("left", "up") else 1 - tile["size"]
             focus(tile["class"])
-            dispatch(f'hl.dsp.layout("splitratio exact {2 * share:.3f}")')
+            dispatch(f'hl.dsp.layout("splitratio {2 * share:.3f} exact")')
     if opened(classes[preset["focus"]]):
         focus(classes[preset["focus"]])
     return missing

@@ -13,19 +13,19 @@ const KINDS = [
     { id: "clock", file: "ClockPlain", group: 0, name: "Horloge", icon: "clock", size: [320, 150], least: [140, 60], options: [
         { key: "seconds", name: "Secondes", type: "bool", value: false },
         { key: "date", name: "Date", type: "bool", value: true }] },
-    { id: "calendar", file: "Calendar", group: 0, name: "Calendrier", icon: "calendar", size: [280, 300], least: [230, 230], interactive: true },
-    { id: "weather", file: "WeatherTile", group: 0, name: "Météo", icon: "cloud-sun", size: [330, 220], least: [260, 120], interactive: true, internet: true, options: [
+    { id: "calendar", file: "Calendar", group: 0, name: "Calendrier", icon: "calendar", size: [280, 300], least: [264, 230], interactive: true },
+    { id: "weather", file: "WeatherTile", group: 0, name: "Météo", icon: "cloud-sun", size: [330, 220], least: [300, 170], interactive: true, internet: true, options: [
         { key: "forecast", name: "Prévisions", type: "bool", value: true }] },
 
     { id: "cpu", file: "Cpu", group: 1, name: "Processeur", icon: "cpu", size: [260, 150], least: [140, 70], graph: true },
     { id: "gpu", file: "Gpu", group: 1, name: "Carte graphique", icon: "gpu", size: [260, 150], least: [140, 70], graph: true },
     { id: "ram", file: "Ram", group: 1, name: "Mémoire", icon: "ram", size: [260, 150], least: [140, 70], graph: true },
-    { id: "vram", file: "Vram", group: 1, name: "Mémoire graphique", icon: "ram", size: [260, 110], least: [140, 70] },
+    { id: "vram", file: "Vram", group: 1, name: "Mémoire graphique", icon: "ram", size: [260, 110], least: [150, 96] },
     { id: "temperatures", file: "Temperatures", group: 1, name: "Températures", icon: "thermometer", size: [260, 180], least: [180, 80] },
     { id: "fans", file: "Fans", group: 1, name: "Ventilateurs", icon: "fan", size: [260, 140], least: [180, 80] },
-    { id: "frequencies", file: "Frequencies", group: 1, name: "Fréquences", icon: "gauge", size: [260, 130], least: [160, 70] },
-    { id: "power", file: "Power", group: 1, name: "Consommation", icon: "bolt", size: [260, 130], least: [160, 70] },
-    { id: "battery", file: "BatteryTile", group: 1, name: "Batterie", icon: "bolt", size: [260, 110], least: [140, 70] },
+    { id: "frequencies", file: "Frequencies", group: 1, name: "Fréquences", icon: "gauge", size: [260, 130], least: [180, 80] },
+    { id: "power", file: "Power", group: 1, name: "Consommation", icon: "bolt", size: [260, 130], least: [180, 80] },
+    { id: "battery", file: "BatteryTile", group: 1, name: "Batterie", icon: "bolt", size: [260, 110], least: [150, 96] },
     { id: "processes", file: "Processes", group: 1, name: "Processus", icon: "list", size: [330, 260], least: [220, 110] },
 
     { id: "storage", file: "Storage", group: 2, name: "Stockage", icon: "disk", size: [300, 150], least: [180, 80] },
@@ -39,11 +39,11 @@ const KINDS = [
     { id: "updates", file: "UpdatesTile", group: 3, name: "Mises à jour", icon: "download", size: [240, 92], least: [160, 64], interactive: true },
     { id: "backup", file: "Backup", group: 3, name: "Sauvegarde", icon: "history", size: [280, 92], least: [180, 64], interactive: true },
 
-    { id: "music", file: "Music", group: 4, name: "Musique", icon: "music", size: [420, 160], least: [300, 100], interactive: true },
+    { id: "music", file: "Music", group: 4, name: "Musique", icon: "music", size: [420, 160], least: [330, 140], interactive: true },
     { id: "visualizer", file: "Visualizer", group: 4, name: "Visualiseur audio", icon: "music", size: [520, 180], least: [120, 40], options: [
         { key: "mirrored", name: "Barres centrées", type: "bool", value: false }] },
-    { id: "workspaces", file: "WorkspacesTile", group: 4, name: "Espaces de travail", icon: "overview", size: [320, 130], least: [180, 64], interactive: true },
-    { id: "shortcuts", file: "Shortcuts", group: 4, name: "Raccourcis d'applications", icon: "apps", size: [360, 110], least: [90, 80], interactive: true, options: [
+    { id: "workspaces", file: "WorkspacesTile", group: 4, name: "Espaces de travail", icon: "overview", size: [320, 130], least: [180, 90], interactive: true },
+    { id: "shortcuts", file: "Shortcuts", group: 4, name: "Raccourcis d'applications", icon: "apps", size: [360, 110], least: [100, 108], interactive: true, options: [
         { key: "apps", name: "Applications", type: "apps", value: "" },
         { key: "labels", name: "Noms", type: "bool", value: true }] },
     { id: "notifications", file: "NotificationsTile", group: 4, name: "Notifications", icon: "bell", size: [340, 240], least: [240, 100], interactive: true },

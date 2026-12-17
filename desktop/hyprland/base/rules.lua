@@ -103,4 +103,4 @@ layer("launcher-blur", "^rofi$", { blur = true, ignore_alpha = 0.22, dim_around 
 layer("notifications-blur", "^notifications$", { blur = true, ignore_alpha = 0.22 })
 -- Screenshot and colour pickers must not be captured half-faded.
 layer("pickers", "^(hyprpicker|selection|slurp)$", { no_anim = true })
-layer("wallpapers", "^(swww-daemon.*|mpvpaper|hyprpaper)$", { no_anim = true })
+layer("wallpapers", "^((swww|awww)-daemon.*|mpvpaper|hyprpaper)$", { no_anim = true })

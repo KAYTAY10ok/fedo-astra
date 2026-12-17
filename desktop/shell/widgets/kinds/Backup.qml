@@ -7,14 +7,16 @@ StatusTile {
 
     property var last: null
     property bool known: false
-    property string error: ""
 
     function refresh(): void {
+        const tile = this;
         Cli.noctis(["backup", "list"], result => {
-            known = result.ok;
-            error = result.ok ? result.data.snapshots_error || "" : result.error;
+            // The widget may have been removed from the desktop in the meantime.
+            if (!tile.refresh)
+                return;
+            tile.known = result.ok;
             const rows = result.ok ? [...(result.data.snapshots || []), ...(result.data.configs || [])] : [];
-            last = rows.filter(r => r.date).sort((a, b) => new Date(b.date) - new Date(a.date))[0] || null;
+            tile.last = rows.filter(r => r.date).sort((a, b) => new Date(b.date) - new Date(a.date))[0] || null;
         }, { silent: true });
     }
 

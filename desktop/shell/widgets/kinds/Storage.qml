@@ -8,7 +8,8 @@ SensorTile {
     icon: "disk"
     title: "Stockage"
     missing: "Lecture des volumes…"
-    rows: SysInfo.mounts.map(m => ({ name: m.target === "/" ? "Système" : m.target, text: root.width > 260 ? Units.bytes(m.size - m.used) + " libres" : Units.percent(m.used / m.size), ratio: m.used / m.size }))
+    // Read-only images (ISO, squashfs...) are full by nature: showing them would be a false alarm.
+    rows: SysInfo.mounts.filter(m => m.used < m.size || m.target === "/").map(m => ({ name: m.target === "/" ? "Système" : m.target, text: root.width > 260 ? Units.bytes(m.size - m.used) + " libres" : Units.percent(m.used / m.size), ratio: m.used / m.size }))
 
     Monitor {
         topics: ["storage"]

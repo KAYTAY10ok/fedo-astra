@@ -1,16 +1,19 @@
 """The installed helper against real systemd, NetworkManager, firewalld and resolved.
 
 Changes the machine it runs on: only for a disposable container or virtual machine that has the
-payload installed. Run as root, in two parts separated by a reboot:
+payload installed. Run as root, with a reboot after each part except the last:
 
     NOCTIS_DISPOSABLE=1 python3 integration_test.py first
-    (reboot)
     NOCTIS_DISPOSABLE=1 python3 integration_test.py after-reboot
+    NOCTIS_DISPOSABLE=1 python3 integration_test.py damage
+    NOCTIS_DISPOSABLE=1 python3 integration_test.py after-damage
+    NOCTIS_DISPOSABLE=1 python3 integration_test.py without-nft
 """
 
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -18,6 +21,8 @@ from pathlib import Path
 
 LIBEXEC = Path("/usr/libexec/noctis")
 STATE = Path("/run/noctis/security-state.json")
+RULES = Path("/var/lib/noctis/nft")
+NM_CLOSED = Path("/run/NetworkManager/conf.d/99-noctis-closed.conf")
 failures = []
 
 
@@ -216,12 +221,20 @@ def first():
     print("now reboot without restoring the network")
 
 
-def after_reboot():
+def wait_boot():
     for _ in range(30):
-        if sh("systemctl", "is-active", "noctis-security-late.service") != "activating":
+        if sh("systemctl", "is-active", "noctis-security-late.service") not in ("activating", "inactive"):
             break
         time.sleep(1)
     time.sleep(2)
+
+
+def boot_journal():
+    return sh("journalctl", "--boot", "--output=cat", "--no-pager", "_SYSTEMD_UNIT=noctis-security.service", "+", "SYSLOG_IDENTIFIER=noctis-helper")
+
+
+def after_reboot():
+    wait_boot()
     check("boot units succeeded", sh("systemctl", "is-active", "noctis-security.service", "noctis-security-late.service") == "active\nactive")
     check("a reboot ends the cut", "noctis_panic" not in tables() and sh("nmcli", "networking") == "enabled" and not live()["network_cut"])
     check("the cable is back after the reboot", address())
@@ -245,9 +258,57 @@ def after_reboot():
     check("daily", code == 0 and tables() == set(), answer.get("warnings"))
 
 
+def damage():
+    """Strict profile with one exception, kill switch on, then both saved rulesets cut in the middle."""
+    prepare()
+    Path("/etc/noctis/egress.d/essai.conf").write_text("tcp 2222\n")
+    helper("security", "apply", "secure-network")
+    code, answer = helper("vpn", "killswitch", "on")
+    check("profile and kill switch are on", code == 0 and tables() == {"noctis_egress", "noctis_killswitch"}, answer.get("error", ""))
+    for name in ("egress.nft", "killswitch.nft"):
+        content = (RULES / name).read_text()
+        (RULES / name).write_text(content[: len(content) // 2])
+        refused = subprocess.run(["nft", "-c", "-f", str(RULES / name)], capture_output=True, check=False).returncode != 0
+        check(f"{name} is damaged", refused)
+    print("now reboot")
+
+
+def after_damage():
+    wait_boot()
+    journal = boot_journal()
+    check("the machine started", sh("systemctl", "is-active", "multi-user.target") == "active", sh("systemctl", "is-system-running"))
+    check("early boot blocked everything instead of the damaged kill switch", "kill switch ruleset unusable: blocking all traffic" in journal)
+    check("early boot loaded the built-in outbound policy", "loaded instead: built-in restricted outbound policy" in journal)
+    check("nothing is degraded", tables() == {"noctis_egress", "noctis_killswitch"} and live()["degraded"] == [], live())
+    check("the exception of the owner is back", "2222" in sh("nft", "list", "table", "inet", "noctis_egress"))
+    check("the VPN servers are allowed again", "203.0.113.9 . udp . 51820" in sh("nft", "list", "table", "inet", "noctis_killswitch"))
+    repaired = [subprocess.run(["nft", "-c", "-f", str(RULES / name)], capture_output=True, check=False).returncode for name in ("egress.nft", "killswitch.nft")]
+    check("both files were written again", repaired == [0, 0])
+    check("NetworkManager runs the cable", address() and not NM_CLOSED.exists())
+    nft = Path(shutil.which("nft"))
+    nft.rename(nft.with_name("nft.away"))
+    print("nft is now missing, reboot")
+
+
+def without_nft():
+    wait_boot()
+    check("the machine started without nft", sh("systemctl", "is-active", "multi-user.target") == "active", sh("systemctl", "is-system-running"))
+    check("NetworkManager leaves every device alone", NM_CLOSED.exists() and not address(), sh("nmcli", "-t", "-f", "DEVICE,STATE", "device"))
+    check("the state says which rules are missing", live()["degraded"] == ["noctis_egress", "noctis_killswitch"] and not live()["vpn"]["killswitch"], live())
+    away = next(Path(item) / "nft.away" for item in ("/usr/bin", "/usr/sbin") if (Path(item) / "nft.away").exists())
+    away.rename(away.with_name("nft"))
+    code, answer = helper("vpn", "killswitch", "on")
+    time.sleep(2)
+    check("once nft is back, the kill switch reopens the devices", code == 0 and address() and not NM_CLOSED.exists() and "noctis_killswitch" in tables(), answer.get("error", ""))
+    helper("vpn", "killswitch", "off")
+    Path("/etc/noctis/egress.d/essai.conf").unlink()
+    code, answer = helper("relax", "apply", "daily")
+    check("daily", code == 0 and tables() == set(), answer.get("warnings"))
+
+
 if __name__ == "__main__":
     if os.environ.get("NOCTIS_DISPOSABLE") != "1" or os.geteuid() != 0 or len(sys.argv) != 2:
         sys.exit(__doc__)
-    {"first": first, "after-reboot": after_reboot}[sys.argv[1]]()
+    {"first": first, "after-reboot": after_reboot, "damage": damage, "after-damage": after_damage, "without-nft": without_nft}[sys.argv[1]]()
     print(f"{len(failures)} failure(s)")
     sys.exit(1 if failures else 0)

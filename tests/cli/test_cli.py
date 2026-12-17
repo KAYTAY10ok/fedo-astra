@@ -203,7 +203,12 @@ class Vpn(Case):
         self.assertIn("--wait 15 connection down uuid u-1", self.calls("nmcli"))
 
     def test_without_network_manager(self):
+        (self.prefix / "run/noctis/security-state.json").unlink()
+        self.program("nmcli", "echo 'NetworkManager is not running.' >&2; exit 8")
+        self.assertFalse(self.ask("status")["security"]["vpn"]["active"])
+        self.ask("vpn", "list", code=1)
         (self.bin / "nmcli").unlink()
+        self.ask("status")
         self.assertIn("NetworkManager", self.ask("vpn", "list", code=1)["error"])
 
 

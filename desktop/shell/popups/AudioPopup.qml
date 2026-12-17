@@ -1,6 +1,4 @@
 import QtQuick
-import qs.services
-import qs.components
 
 PopupSurface {
     name: "audio"

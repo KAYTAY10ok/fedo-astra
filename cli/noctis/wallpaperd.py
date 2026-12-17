@@ -216,5 +216,5 @@ def main():
         with contextlib.suppress(OSError):
             (paths.runtime() / "wallpaperd.sock").unlink()
         daemon.stop()
-        # swww-daemon follows the compositor down by itself.
+        # The daemon that draws still pictures follows the compositor down by itself.
         os.close(guard.fileno())
