@@ -17,7 +17,9 @@ if [[ "$MODE" != keep ]]; then
   set_key GRUB_DEFAULT saved
   set_key GRUB_DISABLE_OS_PROBER "$([[ "$DUAL" == true ]] && echo false || echo true)"
 fi
-set_key GRUB_GFXMODE auto
+# The first mode the firmware offers wins. "auto" alone gives 640x480 on many BIOS machines, too
+# small for the theme.
+set_key GRUB_GFXMODE 1920x1080,1600x900,1366x768,1280x720,1280x1024,1024x768,auto
 set_key GRUB_GFXPAYLOAD_LINUX keep
 sed -i '/^GRUB_TERMINAL_OUTPUT=/d' "$FILE"
 if [[ -f /usr/share/noctis/grub/theme.txt ]]; then

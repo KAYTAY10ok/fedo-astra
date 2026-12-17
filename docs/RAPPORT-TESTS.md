@@ -67,6 +67,25 @@ vrai Windows** : la détection, la conservation des partitions et le menu sont t
 | `EFI/Microsoft` (chargeur et BCD) | Identique |
 | `EFI/Boot/bootx64.efi` | Remplacé par le chargeur de Fedora, comme pour toute installation de Fedora |
 
+### Après la relecture (18 décembre 2026)
+
+Mêmes conditions, image reconstruite avec toutes les corrections :
+
+* **UEFI, disque seul chiffré** : 16 étapes de configuration sur 16 réussies, installation en 8 min 34 s, 0 service
+  en échec. Aucun refus SELinux causé par Noctis ; les deux refus relevés viennent de la console kmscon de Fedora et de
+  l'outil de test. `noctis doctor` : 12 en ordre, 0 échec.
+* **Ancien mode BIOS, disque seul chiffré** : installation en 11 min 29 s, 16 étapes sur 16, partition « BIOS boot » et
+  LUKS2. Le menu GRUB s'affichait en 640×480 et le titre chevauchait la première entrée ; les résolutions sont
+  maintenant demandées dans l'ordre 1920×1080, 1600×900, 1366×768, etc., et le menu s'affiche en 1920×1080.
+* **Retour en arrière** : instantané pris, paquet `cmatrix` supprimé, puis instantané restauré. Après redémarrage, le
+  paquet est revenu, le système démarre, 0 service en échec, et un instantané de sécurité a été pris avant la
+  restauration. Défaut trouvé et corrigé : les instantanés créés par Noctis n'apparaissaient pas dans `snapper list`
+  avant le redémarrage, car ils contournaient le service `snapperd`.
+* **Session de secours KDE Plasma** : choisie à l'écran de connexion, elle s'ouvre avec le thème Noctis (couleurs,
+  fond d'écran, barre). L'assistant de bienvenue de Plasma s'affiche aussi à la première ouverture.
+* **Limite connue de Hyprland 0.57** : si la session est tuée de force (`loginctl terminate-user`), le lanceur
+  `start-hyprland` s'arrête avec un vidage mémoire. Une extinction normale avec la session ouverte n'en produit pas.
+
 ## 2. Relecture contradictoire du code
 
 Quatre relecteurs ont cherché des défauts avec un scénario d'échec concret : installateur, outils privilégiés,
@@ -112,10 +131,8 @@ confirmés ont été corrigés, chacun avec un test de non-régression lorsque c
 * Démarrage et installation sur un ordinateur réel. Pilotes graphiques, NVIDIA en particulier.
 * Wi-Fi, Bluetooth, batterie, rétroéclairage, capteurs de température, plusieurs écrans.
 * Un vrai Windows avec BitLocker ou le démarrage rapide.
-* Le démarrage BIOS (ancien mode).
 * L'installation par Internet de bout en bout.
-* La session de secours KDE Plasma ouverte depuis l'écran de connexion.
-* Une mise à jour réelle du système installé, et la restauration d'un instantané sur le système installé.
+* Une mise à jour réelle du système installé depuis Internet.
 * Des captures de trafic réseau prolongées après l'installation : l'inventaire de confidentialité
   ([../security/confidentialite.md](../security/confidentialite.md)) se fonde sur la configuration des paquets.
 
