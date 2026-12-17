@@ -145,3 +145,13 @@ Les scénarios en machine virtuelle sont dans `tests/vm/` :
 * `make_windows_disk.sh` crée le disque Windows simulé et vérifie ses partitions.
 
 Ils s'exécutent en root sur une machine Fedora avec QEMU, OVMF et tesseract.
+
+## 7. Image livrée
+
+`noctis-45.iso`, construite le 18 décembre 2026 depuis le commit `2e32d62` :
+
+* taille : 5 483 134 976 octets ;
+* SHA-256 : `3c0a028c7b4cefcf0fb9ce3a68d81d418fcf46782801b7e82a719fec626cd9bc` ;
+* le contrôle d'intégrité intégré (`checkisomd5`) réussit ;
+* elle contient deux images de démarrage El Torito (BIOS et UEFI), une table MBR protectrice et une table GPT ;
+* elle affiche son menu en machine virtuelle, démarrée comme une clé USB en UEFI, en UEFI avec Secure Boot et en BIOS.
