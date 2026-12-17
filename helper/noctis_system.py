@@ -268,8 +268,22 @@ def parse_options(args, names):
 # ------------------------------------------------------------------------------- snapshots
 
 
+def snapper_command(config, *arguments, check=True, timeout=120):
+    """Through snapperd when it answers: working around it would leave its list out of date, so that
+    "snapper list" and the timers would no longer see what was created here. Without D-Bus (offline
+    update, rescue shell) snapper works alone."""
+    try:
+        return run(["snapper", "-c", config, *arguments], check=True, timeout=timeout)
+    except HelperError:
+        return run(["snapper", "--no-dbus", "-c", config, *arguments], check=check, timeout=timeout)
+
+
 def snapper(config, *arguments, check=True, timeout=120):
-    return run(["snapper", "--no-dbus", "--jsonout", "-c", config, *arguments], check=check, timeout=timeout)
+    """Same as snapper_command, with JSON output."""
+    try:
+        return run(["snapper", "--jsonout", "-c", config, *arguments], check=True, timeout=timeout)
+    except HelperError:
+        return run(["snapper", "--no-dbus", "--jsonout", "-c", config, *arguments], check=check, timeout=timeout)
 
 
 def snapper_configs():
@@ -305,10 +319,8 @@ def list_snapshots(config):
 
 
 def create_snapshot(config, description, *extra):
-    printed = run(
-        ["snapper", "--no-dbus", "-c", config, "create", "--print-number", "--cleanup-algorithm", "number", "--description", description, *extra],
-        timeout=120,
-    ).stdout.strip()
+    printed = snapper_command(config, "create", "--print-number", "--cleanup-algorithm", "number", "--description", description, *extra,
+                              timeout=120).stdout.strip()
     if not printed.isdigit():
         raise HelperError("Snapper n'a pas indiqué le numéro de l'instantané créé.")
     return int(printed)

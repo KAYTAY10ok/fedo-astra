@@ -1,0 +1,130 @@
+# Rapport de tests
+
+Ce rapport distingue trois niveaux, sans les mélanger :
+
+* **Machine virtuelle** : QEMU/KVM 11.1 dans WSL 2 sous Windows 11, firmware OVMF (UEFI, avec et sans Secure Boot),
+  carte graphique virtio sans accélération 3D (rendu logiciel llvmpipe), disque NVMe virtuel de 64 Gio, 8 processeurs
+  virtuels et 5 à 6 Gio de mémoire. Hôte : Lenovo 20TJS0B100, Intel Xeon W-10855M, 32 Go.
+* **Banc d'essai** : un composant lancé seul (compositeur sans écran, espaces de noms réseau, conteneur, faux
+  programmes).
+* **Matériel réel** : **aucun essai n'a été fait sur une machine physique.** La clé n'a pas encore démarré un ordinateur
+  réel. Rien dans ce rapport ne vaut pour un GPU, un Wi-Fi, un Bluetooth, une batterie, un écran HiDPI ou un vrai
+  Windows.
+
+Les durées viennent d'une seule mesure, dans une machine virtuelle dont l'hôte faisait autre chose en même temps. Ce
+sont des ordres de grandeur, pas des performances.
+
+## 1. Installation complète en machine virtuelle
+
+### Disque seul, chiffré, hors ligne (17 décembre 2026)
+
+Image complète (5,4 Go), réseau débranché, UEFI sans Secure Boot. L'assistant a été piloté par un script qui lit l'écran
+(OCR) et tape au clavier comme une personne, avec la disposition suisse romande.
+
+| Étape | Résultat |
+| --- | --- |
+| Menu de la clé, assistant (12 écrans) | Affichés en français ; disposition suisse romande appliquée (vérifiée par la saisie de `zy-_/:`) |
+| Phrase de passe trop courte | Refusée |
+| Confirmation écrite `EFFACER nvme0n1` | Nécessaire pour lancer l'installation |
+| Paquets | 1686 installés depuis la clé, en 15 à 20 minutes |
+| Étapes de configuration Noctis | 11 sur 11 réussies (`/var/lib/noctis/install-report.json`) |
+| Premier démarrage | Menu GRUB Noctis, demande de phrase de passe Plymouth, écran de connexion SDDM, bureau Hyprland |
+| Durée du démarrage | 0,9 s noyau, 2,6 s d'espace utilisateur après le déverrouillage du disque |
+| SELinux | Enforcing, politique targeted |
+| Chiffrement | LUKS2, aes-xts-plain64, clé de 512 bits ; Btrfs pour `/` et `/home` |
+| Paquets signés | 1686 sur 1686 par une clé approuvée ; 0 sans signature |
+| Services en échec | 0 |
+| Ports ouverts | Aucun port réseau à l'écoute, sauf les résolveurs locaux (127.0.0.53 et 127.0.0.54) et chrony sur 127.0.0.1 |
+| Mot de passe et phrase de passe de test | Absents de `/root`, `/etc`, `/var/log`, `/boot` et `/var/lib/noctis` |
+| Fichiers Noctis installés | 0 différence avec le manifeste (empreintes SHA-256) |
+| Instantané « Installation de Noctis » | Présent (snapper, configurations root et home) |
+| `noctis doctor` | 12 contrôles en ordre, 0 échec, 3 indéterminés : Secure Boot désactivé dans ce test, aucune recherche de mises à jour faite, Hyprland pas lancé dans la console de test |
+
+Défauts trouvés par cet essai, puis corrigés :
+
+* Hyprland signalait 3 options obsolètes.
+* `noctis doctor` lisait mal la sortie de dnf traduite en français.
+* Trois applets en double dans la barre.
+* L'entrée « UEFI Firmware Settings » de Fedora en plus de la nôtre.
+* La session Hyprland gérée par uwsm était proposée par défaut.
+* Il manquait le fond de l'écran de connexion.
+
+Un refus de démarrage de la clé (« Unsupported ») s'est produit une fois, au redémarrage qui suit l'installation. Il n'a
+pas pu être reproduit : démarrage à froid, à chaud, puis avec la mémoire UEFI de la machine installée, tous normaux.
+
+### À côté de Windows, Secure Boot actif (17 décembre 2026)
+
+Le disque imite une installation de Windows 11 (`tests/vm/make_windows_disk.sh`) : partition EFI de 100 Mio avec
+`EFI/Microsoft/Boot`, partition réservée, NTFS de 12 Gio, partition de récupération, 51 Gio libres. **Ce n'est pas un
+vrai Windows** : la détection, la conservation des partitions et le menu sont testés, pas Windows lui-même.
+
+| Contrôle | Résultat |
+| --- | --- |
+| Détection | « Contenu actuel : Windows », partition de récupération annoncée et conservée, 51,2 Gio utilisés |
+| Secure Boot | L'installateur et le système installé démarrent avec Secure Boot actif (OVMF, clés Microsoft) |
+| Partitions Windows, réservée, de récupération | Identiques au bit près (SHA-256 de chaque partition) |
+| Entrées de la table GPT | Mêmes positions, types et identifiants ; seul le nom de la partition EFI change |
+| `EFI/Microsoft` (chargeur et BCD) | Identique |
+| `EFI/Boot/bootx64.efi` | Remplacé par le chargeur de Fedora, comme pour toute installation de Fedora |
+
+## 2. Relecture contradictoire du code
+
+Quatre relecteurs ont cherché des défauts avec un scénario d'échec concret : installateur, outils privilégiés,
+session, interface. Chaque défaut a ensuite été vérifié par un second agent qui essayait de le réfuter. 53 défauts
+confirmés ont été corrigés, chacun avec un test de non-régression lorsque c'était possible. Les plus importants :
+
+* un disque chiffré ou formaté sans table de partitions était présenté comme « vide » ;
+* une partition EFI presque pleine produisait une installation qui ne démarrait pas ;
+* le chargeur d'un Fedora existant était remplacé sans avertissement ;
+* une nouvelle tentative après une installation interrompue n'était pas proposée ;
+* n'importe quel programme de la session pouvait ajouter un serveur VPN à la liste autorisée par le coupe-circuit ;
+* une restauration d'instantané pouvait désactiver le coupe-circuit ;
+* un nom de fichier de fond d'écran pouvait injecter de la configuration dans l'écran de verrouillage ;
+* les notifications n'étaient jamais libérées.
+
+## 3. Suites de tests automatiques (18 décembre 2026)
+
+| Suite | Résultat |
+| --- | --- |
+| `tests/cli` (outil `noctis`) | 195 tests réussis |
+| `tests/desktop` (configuration Hyprland, dispositions) | 23 réussis, 4 ignorés (Hyprland refuse de vérifier sa configuration en root) |
+| `tests/security` (outils privilégiés, coupe-circuit dans des espaces de noms réseau, Btrfs, snapper, GRUB réels) | 88 réussis |
+| `tests/installer` (assistant, génération du kickstart, configuration finale) | 37 réussis |
+| `tests/installer/test_signatures.py` (paquets altérés, clé absente, clé non épinglée) | 4 sur 4 |
+| `security/check_modules.py` (modules optionnels) | 52 modules valides |
+| `tests/boot/check.sh` (thèmes GRUB, Plymouth, SDDM) | Tout passe |
+| `tests/shell/smoke.sh` (toutes les surfaces de l'interface, sans avertissement QML) | Réussi |
+
+## 4. Bancs d'essai
+
+| Composant | Ce qui a été vérifié | Limite |
+| --- | --- | --- |
+| Profils graphiques | Changement de profil avec fenêtres ouvertes, retour automatique en cas d'erreur, dispositions en spirale, maître-pile, flottantes | Hyprland en rendu logiciel, un seul écran |
+| Fond d'écran | Vidéo via mpvpaper, pause et reprise, image fixe en Ultra Performance | Pas de batterie ni de décodage matériel réel |
+| Coupe-circuit VPN | Règles nftables dans des espaces de noms réseau avec WireGuard local, fuites DNS et IPv6 | Aucun serveur VPN réel |
+| Coupure d'urgence | Coupure et rétablissement local, y compris depuis une console texte | Radios Wi-Fi et Bluetooth simulées |
+| Machines jetables (Verrouillage) | Mode léger bubblewrap ; mode machine virtuelle avec une image de remplacement | L'image Fedora Cloud officielle n'a pas été téléchargée |
+| Menu GRUB | Captures à 1024×768, 1920×1080 et 3840×2160 | 1366×768 et 2560×1440 non capturés |
+| Plymouth | Deux thèmes, demande de phrase de passe, verrouillage des majuscules | Vu en machine virtuelle seulement |
+
+## 5. Ce qui n'a pas encore été testé
+
+* Démarrage et installation sur un ordinateur réel. Pilotes graphiques, NVIDIA en particulier.
+* Wi-Fi, Bluetooth, batterie, rétroéclairage, capteurs de température, plusieurs écrans.
+* Un vrai Windows avec BitLocker ou le démarrage rapide.
+* Le démarrage BIOS (ancien mode).
+* L'installation par Internet de bout en bout.
+* La session de secours KDE Plasma ouverte depuis l'écran de connexion.
+* Une mise à jour réelle du système installé, et la restauration d'un instantané sur le système installé.
+* Des captures de trafic réseau prolongées après l'installation : l'inventaire de confidentialité
+  ([../security/confidentialite.md](../security/confidentialite.md)) se fonde sur la configuration des paquets.
+
+## 6. Reproduire
+
+Les scénarios en machine virtuelle sont dans `tests/vm/` :
+
+* `install.sh` pilote l'assistant ;
+* `firstboot.sh` démarre le système installé et collecte les faits avec `guest/check.sh` ;
+* `make_windows_disk.sh` crée le disque Windows simulé et vérifie ses partitions.
+
+Ils s'exécutent en root sur une machine Fedora avec QEMU, OVMF et tesseract.
