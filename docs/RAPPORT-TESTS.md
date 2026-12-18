@@ -211,3 +211,9 @@ actif, sans Internet, choix présélectionnés par l'assistant :
 * 0 service en échec, 1688 paquets dont aucun sans signature, SELinux actif, `noctis doctor` : 13 en ordre, 0 échec.
 
 Non testé : démarrer un vrai Windows depuis ce menu, et tout ordinateur réel.
+
+### Clé écrite
+
+Le 18 décembre 2026, l'image de cette section a été écrite sur une clé de 8 Go (8 053 063 680 octets), puis relue en
+entier depuis la clé : même SHA-256 que l'image, signature MBR et en-tête GPT présents. La clé n'a pas encore démarré
+un ordinateur réel.
