@@ -155,3 +155,13 @@ Ils s'exécutent en root sur une machine Fedora avec QEMU, OVMF et tesseract.
 * le contrôle d'intégrité intégré (`checkisomd5`) réussit ;
 * elle contient deux images de démarrage El Torito (BIOS et UEFI), une table MBR protectrice et une table GPT ;
 * elle affiche son menu en machine virtuelle, démarrée comme une clé USB en UEFI, en UEFI avec Secure Boot et en BIOS.
+
+## 8. Clé Ventoy : ne fonctionne pas
+
+Essayé le 18 décembre 2026 en machine virtuelle, avec les fichiers et le secteur de démarrage d'une vraie clé
+Ventoy 1.1.12. Ventoy affiche l'image et son menu, en UEFI et en BIOS, puis l'installateur attend sans fin un disque
+qu'il ne trouve pas. Ventoy dépose ses scripts dans `/lib/dracut/hooks`, alors que dracut 111 (Fedora 45) les lit dans
+`/var/lib/dracut/hooks`. Un lien entre les deux dossiers n'a pas suffi. Avec Secure Boot, Ventoy affiche en plus
+« Security Violation » tant que sa propre clé n'est pas enregistrée.
+
+L'image doit donc être écrite directement sur une clé qui lui est réservée, ce qui est le chemin testé plus haut.

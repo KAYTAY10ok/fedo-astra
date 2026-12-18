@@ -2,7 +2,8 @@
 # Install Noctis in a throwaway VM by typing in the real assistant, paced by what the screen shows.
 # Usage: install.sh NAME ISO [uefi|secureboot|bios] [none|user] [erase|free]      (root, build host)
 # The account is alex / motdepasse1 and the disk passphrase "azur zebre yeti 42": test values only.
-# Environment: BUNDLES=1 keeps the default software groups, KEEP_DISK=1 reuses an existing disk image.
+# Environment: BUNDLES=1 keeps the default software groups, KEEP_DISK=1 reuses an existing disk image,
+# VENTOY=1 goes through the menus of a Ventoy key.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 NAME=$1 ISO=$2 FIRMWARE=${3:-uefi} NET=${4:-none} MODE=${5:-erase}
@@ -19,6 +20,9 @@ see() { n=$((n + 1)); vm wait "$NAME" "$2" --timeout "${3:-90}" --shot "$SHOTS/$
 key() { vm key "$NAME" "$@"; sleep 0.4; }
 text() { vm type "$NAME" "$1" --layout ch-fr; sleep 0.3; }
 
+if [[ "${VENTOY:-0}" == 1 ]]; then  # ISO is then the image of a Ventoy key that holds only the Noctis image
+  see ventoy "noctis-45" 60; key ret; see ventoy-mode "normal mode" 30; key ret
+fi
 see menu "Installer Noctis" 60; key up ret
 see accueil "Entrée pour commencer" 400; key ret
 see langue "Langue du"; key ret

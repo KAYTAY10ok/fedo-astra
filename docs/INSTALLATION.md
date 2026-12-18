@@ -16,6 +16,7 @@ Les deux se lancent de la même façon. L'assistant dit laquelle tu utilises et 
 
 1. Sauvegarde tes données sur un autre support. Aucune installation n'est sans risque.
 2. Branche l'ordinateur au secteur.
+   Ne passe pas par Ventoy : la version 1.1.12 ne démarre pas l'installateur de Fedora 45 (voir RAPPORT-TESTS.md).
 3. Démarre sur la clé : touche F12, F9, F8 ou Échap selon la marque, puis l'entrée **UEFI** de la clé.
 4. Choisis « Vérifier la clé, puis installer Noctis » la première fois, « Installer Noctis » ensuite.
 
