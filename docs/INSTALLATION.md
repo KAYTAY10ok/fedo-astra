@@ -18,7 +18,10 @@ Les deux se lancent de la même façon. L'assistant dit laquelle tu utilises et 
 2. Branche l'ordinateur au secteur.
    Ne passe pas par Ventoy : la version 1.1.12 ne démarre pas l'installateur de Fedora 45 (voir RAPPORT-TESTS.md).
 3. Démarre sur la clé : touche F12, F9, F8 ou Échap selon la marque, puis l'entrée **UEFI** de la clé.
-4. Choisis « Vérifier la clé, puis installer Noctis » la première fois, « Installer Noctis » ensuite.
+4. Choisis « Installer Noctis ». « Vérifier la clé » échoue à tort dès que Windows a vu la clé : il déplace la copie de
+   secours de la table des partitions, sans toucher au reste. Pour contrôler la clé, compare-la à l'image.
+
+Avec 4 Go de mémoire, l'assistant présélectionne « Ultra Performance » et aucun groupe de logiciels. Tout reste modifiable.
 
 Le démarrage sécurisé (Secure Boot) peut rester activé : le chargeur et le noyau sont ceux de Fedora, signés.
 

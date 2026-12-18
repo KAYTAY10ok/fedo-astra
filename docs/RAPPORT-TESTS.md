@@ -148,7 +148,7 @@ Ils s'exécutent en root sur une machine Fedora avec QEMU, OVMF et tesseract.
 
 ## 7. Image livrée
 
-`noctis-45.iso`, construite le 18 décembre 2026 depuis le commit `2e32d62` :
+Première version, remplacée par celle de la section 10. `noctis-45.iso`, construite le 18 décembre 2026 depuis le commit `2e32d62` :
 
 * taille : 5 483 134 976 octets ;
 * SHA-256 : `3c0a028c7b4cefcf0fb9ce3a68d81d418fcf46782801b7e82a719fec626cd9bc` ;
@@ -165,3 +165,49 @@ qu'il ne trouve pas. Ventoy dépose ses scripts dans `/lib/dracut/hooks`, alors 
 « Security Violation » tant que sa propre clé n'est pas enregistrée.
 
 L'image doit donc être écrite directement sur une clé qui lui est réservée, ce qui est le chemin testé plus haut.
+
+## 9. Ordinateur à 4 Go de mémoire (18 décembre 2026)
+
+Machine virtuelle de 3840 Mio (3641 Mio visibles par le système) et 2 cœurs, sans carte graphique. Image de la
+section 7, disque seul chiffré, sans Internet. L'installation réussit en 12 min 22 s.
+
+Mémoire et processeur mesurés pendant 30 s par `tests/vm/guest/measure.sh`, dans une même session, profil après profil.
+Les terminaux ouverts par le premier profil restent donc comptés en partie dans les suivants.
+
+| État | Mémoire utilisée | Disponible | Échange | Processeur |
+|---|---|---|---|---|
+| Cinematic Cyberpunk | 1366 Mio, 1614 au second passage | 2274, 2027 | 0 | 97 % |
+| Cyberpunk monochrome | 1404 Mio | 2237 | 0 | 29 % |
+| Cinématique libre | 1771 Mio | 1869 | 0 | 98 % |
+| Développement | 1585 Mio | 2055 | 0 | 97 % |
+| Minimaliste sombre | 1582 Mio | 2058 | 0 | 97 % |
+| Minimaliste clair | 1581 Mio | 2059 | 0 | 96 % |
+| Ultra Performance | 1553 Mio | 2087 | 0 | 0,3 % |
+| Ultra Performance et Firefox | 2075 Mio | 1565 | 0 | 1,1 % |
+| Idem, une dizaine d'onglets | 2211 Mio | 1430 | 0 | 1,0 % |
+
+Les onglets affichaient des pages internes de Firefox : de vrais sites demandent nettement plus.
+
+**Le processeur élevé vient du flou calculé sans carte graphique.** Au repos, le bureau ne redessine que quelques fois
+par seconde (curseur, horloge), mais chaque image floutée coûte environ 0,3 s de calcul à cette machine. Sans flou,
+Hyprland retombe à 0 %. Un vrai circuit graphique fait ce travail, mais son coût n'a pas été mesuré. Une première
+explication, une boucle de redessin dans Hyprland, a été écartée par la trace des messages Wayland.
+
+En conséquence, sous 6 Gio de mémoire, l'assistant présélectionne « Ultra Performance » (sans flou) et aucun groupe de
+logiciels.
+
+## 10. Image actuelle, installée à côté de Windows avec 4 Go (18 décembre 2026)
+
+`noctis-45-v2.iso`, construite depuis le commit `cd14891` : 5 483 134 976 octets, SHA-256
+`2554469ed9c062864ceea8e8d0ac4983748e1d91b1193ad720323421064631ce`. `checkisomd5` réussit et le menu s'affiche en UEFI,
+en UEFI avec Secure Boot et en BIOS.
+
+Installation dans l'espace libre du disque Windows **simulé**, machine virtuelle de 3840 Mio et 2 cœurs, Secure Boot
+actif, sans Internet, choix présélectionnés par l'assistant :
+
+* installation en 11 min 52 s, puis premier démarrage réussi ;
+* partitions de Windows et fichiers `EFI/Microsoft` inchangés, entrée « Windows Boot Manager » présente dans le menu ;
+* profil « Ultra Performance » actif, aucun groupe de logiciels, 1112 Mio de mémoire utilisés à l'ouverture du bureau ;
+* 0 service en échec, 1688 paquets dont aucun sans signature, SELinux actif, `noctis doctor` : 13 en ordre, 0 échec.
+
+Non testé : démarrer un vrai Windows depuis ce menu, et tout ordinateur réel.
