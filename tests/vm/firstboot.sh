@@ -2,6 +2,7 @@
 # Start an installed test VM like a person would: boot menu, disk passphrase, login screen, desktop.
 # Then collect facts from a text console with guest/check.sh.
 # Usage: firstboot.sh NAME [uefi|secureboot|bios] [none|user]      (root, build host; VM made by install.sh)
+# MEM (MiB) and CPUS size the machine.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 NAME=$1 FIRMWARE=${2:-uefi} NET=${3:-none}
@@ -9,7 +10,7 @@ DISKS=/var/tmp/noctis/disks SHOTS=${SHOTS:-/var/tmp/noctis/shots/$NAME-boot} RES
 vm() { python3 "$HERE/vm.py" "$@"; }
 mkdir -p "$SHOTS"; rm -f "$SHOTS"/*.png "$RESULTS"
 vm kill "$NAME"; sleep 2
-vm start "$NAME" --disk "$DISKS/$NAME.qcow2" --firmware "$FIRMWARE" --boot disk --mem 6144 --cpus 8 --net "$NET" \
+vm start "$NAME" --disk "$DISKS/$NAME.qcow2" --firmware "$FIRMWARE" --boot disk --mem "${MEM:-6144}" --cpus "${CPUS:-8}" --net "$NET" \
   --tests "$HERE/guest" --results "$RESULTS"
 
 n=0

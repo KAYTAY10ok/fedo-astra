@@ -3,7 +3,7 @@
 # Usage: install.sh NAME ISO [uefi|secureboot|bios] [none|user] [erase|free]      (root, build host)
 # The account is alex / motdepasse1 and the disk passphrase "azur zebre yeti 42": test values only.
 # Environment: BUNDLES=1 keeps the default software groups, KEEP_DISK=1 reuses an existing disk image,
-# VENTOY=1 goes through the menus of a Ventoy key.
+# VENTOY=1 goes through the menus of a Ventoy key, MEM (MiB) and CPUS size the machine.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 NAME=$1 ISO=$2 FIRMWARE=${3:-uefi} NET=${4:-none} MODE=${5:-erase}
@@ -12,7 +12,7 @@ vm() { python3 "$HERE/vm.py" "$@"; }
 mkdir -p "$DISKS" "$SHOTS"; rm -f "$SHOTS"/*.png
 vm kill "$NAME"; sleep 2
 [[ "${KEEP_DISK:-0}" == 1 ]] || rm -f "$DISKS/$NAME.qcow2" "/var/tmp/noctis/vm/$NAME"/vars-*.qcow2
-vm start "$NAME" --iso "$ISO" --disk "$DISKS/$NAME.qcow2:64G" --firmware "$FIRMWARE" --mem 5120 --cpus 8 --net "$NET"
+vm start "$NAME" --iso "$ISO" --disk "$DISKS/$NAME.qcow2:64G" --firmware "$FIRMWARE" --mem "${MEM:-5120}" --cpus "${CPUS:-8}" --net "$NET"
 
 n=0
 shot() { n=$((n + 1)); vm shot "$NAME" "$SHOTS/$(printf %02d $n)-$1.png"; }

@@ -153,6 +153,29 @@ class Kickstart(unittest.TestCase):
                 self.assertTrue(any(fnmatch.fnmatch(name, p) for p in ksgen.COPR_PACKAGES), name)
 
 
+class LowMemory(unittest.TestCase):
+    def detected(self, text):
+        with tempfile.NamedTemporaryFile("w", delete=False) as f:
+            f.write(text)
+        self.addCleanup(os.unlink, f.name)
+        return detect.low_memory(f.name)
+
+    def test_threshold(self):
+        self.assertTrue(self.detected("MemTotal:        3900000 kB\n"))
+        self.assertFalse(self.detected("MemTotal:        7900000 kB\n"))
+        self.assertFalse(self.detected("MemTotal:       32700000 kB\n"))
+        self.assertFalse(self.detected("garbage\n"))
+
+    def test_only_the_defaults_change(self):
+        for low, graphics in ((True, "performance"), (False, "cinematic")):
+            with mock.patch.object(detect, "low_memory", return_value=low):
+                a = assistant.Assistant(None)
+            self.assertEqual(a.c["graphics"], graphics)
+            self.assertEqual(a.c["security"], "daily")
+            self.assertTrue(a.c["encrypt"])
+            self.assertEqual(bool(a.c["bundles"]), not low)
+
+
 class Detection(unittest.TestCase):
     def test_install_media_is_never_listed(self):
         tree = [

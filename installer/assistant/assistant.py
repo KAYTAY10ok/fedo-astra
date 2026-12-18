@@ -133,6 +133,9 @@ class Assistant:
             "security": "daily", "boot_mode": "cinematic", "encrypt": True, "passphrase": "",
             "disk": None, "other_disks": [], "user": {"name": "", "gecos": "", "password_hash": ""},
         }
+        self.light = detect.low_memory()
+        if self.light:      # only other defaults: every choice stays available
+            self.c.update(graphics="performance", boot_mode="performance", bundles=[])
         self.has_offline = os.path.isdir(os.path.join(MEDIA, "repo", "repodata"))
 
     def run(self):
@@ -340,7 +343,8 @@ class Assistant:
     def profiles(self):
         for key, title, options, intro in (
             ("graphics", "Apparence au premier démarrage", ksgen.GRAPHICS,
-             "Modifiable à tout moment, sans redémarrer ni fermer tes applications."),
+             ("Peu de mémoire sur cet ordinateur : « Ultra Performance », le profil le plus léger, est conseillé. "
+              if self.light else "") + "Modifiable à tout moment, sans redémarrer ni fermer tes applications."),
             ("security", "Profil de sécurité", ksgen.SECURITY,
              "Indépendant de l'apparence. « Quotidien » convient à la plupart des usages."),
             ("boot_mode", "Expérience de démarrage", ksgen.BOOT_MODES,

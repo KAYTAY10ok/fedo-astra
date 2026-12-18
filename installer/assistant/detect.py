@@ -247,6 +247,18 @@ def disks():
     return result
 
 
+def low_memory(path="/proc/meminfo", limit_gib=6):
+    """True on machines of about 4 GiB, where effects and optional software cost too much."""
+    try:
+        with open(path) as f:
+            for line in f:
+                if line.startswith("MemTotal:"):
+                    return int(line.split()[1]) < limit_gib * 1024 * 1024
+    except (OSError, ValueError, IndexError):
+        pass
+    return False
+
+
 def is_uefi():
     return os.path.isdir("/sys/firmware/efi")
 
