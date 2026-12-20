@@ -16,3 +16,7 @@ __pycache__/
 
 # Frames extracted from third-party reference videos: local analysis only, never redistributed
 /docs/references/frames/
+
+# Copies de sessions Claude Code et autres journaux de travail : jamais dans le depot ni dans l image
+C--Users-*/
+*.jsonl

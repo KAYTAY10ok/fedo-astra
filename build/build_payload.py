@@ -30,7 +30,7 @@ def layout():
 
 def tracked():
     out = subprocess.run(
-        ["git", "-c", "safe.directory=*", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+        ["git", "-c", "safe.directory=*", "ls-files", "-z", "--cached"],
         cwd=TOP, capture_output=True, check=True).stdout
     return {os.path.join(TOP, p) for p in out.decode().split("\0") if p}
 
