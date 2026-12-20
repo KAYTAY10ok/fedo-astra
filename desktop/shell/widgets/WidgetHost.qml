@@ -18,7 +18,7 @@ Item {
     readonly property bool wanted: kind !== null && entry.enabled !== false && Board.onScreen(entry, screen.name)
     readonly property bool interactive: wanted && kind.interactive === true
     readonly property bool typing: wanted && (view.item as Tile)?.typing === true
-    readonly property rect box: wanted ? Board.rect(entry, screen.width, screen.height) : Qt.rect(0, 0, 0, 0)
+    readonly property rect box: wanted ? Board.rectOn(entry, screen) : Qt.rect(0, 0, 0, 0)
     readonly property Region zone: Region {
         item: root
     }

@@ -11,11 +11,11 @@ FocusScope {
     required property var screen
     // "", "catalog" or "options"
     property string drawer: ""
-    property bool snapping: true
-    property var guides: []
-    readonly property int grid: 8
+    readonly property var plan: Board.layoutOn(screen)
     readonly property var selection: Board.selected >= 0 ? Board.entries[Board.selected] || null : null
-    readonly property rect selectionBox: selection ? Board.rect(Board.at(Board.selected), width, height) : Qt.rect(0, 0, 0, 0)
+    readonly property rect selectionBox: selection ? Board.rectOn(selection, screen) : Qt.rect(0, 0, 0, 0)
+    // Widgets switched on for this screen that find no free room on it.
+    readonly property int stranded: Board.entries.filter((e, i) => Board.shownOn(e, screen.name) && !plan.cells[i]).length
 
     focus: true
     Component.onCompleted: forceActiveFocus()
@@ -24,7 +24,7 @@ FocusScope {
             drawer = "";
     }
     Keys.onPressed: event => {
-        const step = event.modifiers & Qt.ShiftModifier ? 1 : grid;
+        const step = event.modifiers & Qt.ShiftModifier ? 4 : 1;
         const by = ({ [Qt.Key_Left]: [-step, 0], [Qt.Key_Right]: [step, 0], [Qt.Key_Up]: [0, -step], [Qt.Key_Down]: [0, step] })[event.key];
         if (event.key === Qt.Key_Escape) {
             if (drawer !== "")
@@ -34,43 +34,16 @@ FocusScope {
         } else if (event.key === Qt.Key_Delete && selection) {
             Board.remove(Board.selected);
         } else if (by && selection) {
-            const b = selectionBox;
-            Board.drag(Board.selected, Qt.rect(Math.max(0, Math.min(width - b.width, b.x + by[0])), Math.max(0, Math.min(height - b.height, b.y + by[1])), b.width, b.height), width, height);
-            Board.drop();
+            const cells = plan.cells[Board.selected];
+            const spot = cells ? Catalog.slide(plan.grid, cells, by[0], by[1], Board.taken(Board.selected, screen)) : null;
+            if (spot) {
+                Board.drag(Board.selected, screen, spot);
+                Board.drop(screen);
+            }
         } else {
             return;
         }
         event.accepted = true;
-    }
-
-    // Nearest alignment of one axis. `probes` are the coordinates that may stick to a stop.
-    function stick(probes: var, stops: var, fallback: real): var {
-        let best = null;
-        for (const stop of stops) {
-            for (const at of probes) {
-                const gap = stop - at;
-                if (Math.abs(gap) <= 7 && (best === null || Math.abs(gap) < Math.abs(best.gap)))
-                    best = { gap: gap, stop: stop };
-            }
-        }
-        return best || { gap: Math.round(fallback / grid) * grid - fallback, stop: -1 };
-    }
-
-    // Aligns a box being dragged with the other widgets, the middle of the screen or the grid.
-    function align(index: int, box: rect, edges: var): rect {
-        guides = [];
-        if (!snapping)
-            return box;
-        const others = Board.entries.filter((e, i) => i !== index && e.enabled !== false && Board.onScreen(e, screen.name)).map(e => Board.rect(e, width, height));
-        const pick = (near, far, start, size) => near && far ? [start, start + size, start + size / 2] : near ? [start] : far ? [start + size] : [];
-        const h = stick(pick(edges.left, edges.right, box.x, box.width), [width / 2, ...[].concat(...others.map(o => [o.x, o.x + o.width]))], edges.left ? box.x : box.x + box.width);
-        const v = stick(pick(edges.top, edges.bottom, box.y, box.height), [height / 2, ...[].concat(...others.map(o => [o.y, o.y + o.height]))], edges.top ? box.y : box.y + box.height);
-        guides = [{ vertical: true, at: h.stop }, { vertical: false, at: v.stop }].filter(g => g.at >= 0);
-        const left = box.x + (edges.left ? h.gap : 0);
-        const right = box.x + box.width + (edges.right ? h.gap : 0);
-        const top = box.y + (edges.top ? v.gap : 0);
-        const bottom = box.y + box.height + (edges.bottom ? v.gap : 0);
-        return Qt.rect(left, top, right - left, bottom - top);
     }
 
     MouseArea {
@@ -82,17 +55,43 @@ FocusScope {
         }
     }
 
-    Repeater {
-        model: root.guides
+    // The cells widgets snap to.
+    Item {
+        id: lines
 
-        Rectangle {
-            required property var modelData
+        readonly property int cols: root.plan.grid.cols
+        readonly property int rows: root.plan.grid.rows
+        readonly property real originX: root.plan.grid.x
+        readonly property real originY: root.plan.grid.y
 
-            x: modelData.vertical ? modelData.at : 0
-            y: modelData.vertical ? 0 : modelData.at
-            width: modelData.vertical ? 1 : root.width
-            height: modelData.vertical ? root.height : 1
-            color: Theme.alpha(Theme.fg, 0.4)
+        anchors.fill: parent
+
+        Repeater {
+            model: lines.cols + 1
+
+            Rectangle {
+                required property int index
+
+                x: lines.originX + index * Catalog.CELL
+                y: lines.originY
+                width: 1
+                height: lines.rows * Catalog.CELL
+                color: Theme.alpha(Theme.fg, 0.06)
+            }
+        }
+
+        Repeater {
+            model: lines.rows + 1
+
+            Rectangle {
+                required property int index
+
+                x: lines.originX
+                y: lines.originY + index * Catalog.CELL
+                width: lines.cols * Catalog.CELL
+                height: 1
+                color: Theme.alpha(Theme.fg, 0.06)
+            }
         }
     }
 
@@ -106,9 +105,9 @@ FocusScope {
             readonly property var entry: Board.at(index)
             readonly property var kind: entry.id ? Catalog.kind(entry.id) : null
             readonly property bool current: Board.selected === index
-            readonly property rect box: Board.rect(entry, root.width, root.height)
+            readonly property rect box: Board.rectOn(entry, root.screen)
 
-            visible: kind !== null && entry.enabled !== false && Board.onScreen(entry, root.screen.name)
+            visible: kind !== null && box.width > 0 && entry.enabled !== false && Board.onScreen(entry, root.screen.name)
             x: box.x
             y: box.y
             width: box.width
@@ -116,50 +115,57 @@ FocusScope {
             z: current ? 1 : 0
 
             // `edges` are the sides that follow the pointer; all four means that the widget moves.
-            function follow(start: rect, dx: real, dy: real, edges: var): void {
-                const left = start.x + (edges.left ? dx : 0);
-                const right = start.x + start.width + (edges.right ? dx : 0);
-                const top = start.y + (edges.top ? dy : 0);
-                const bottom = start.y + start.height + (edges.bottom ? dy : 0);
-                const b = root.align(index, Qt.rect(left, top, right - left, bottom - top), edges);
+            // The widget only ever takes free cells: moved, it goes to the free place nearest to the
+            // pointer; resized, each side stops at the first neighbour.
+            function follow(start: var, dx: real, dy: real, edges: var): void {
+                const g = root.plan.grid;
+                const others = Board.taken(index, root.screen);
+                const least = Catalog.least(g, kind);
+                const dc = Math.round(dx / Catalog.CELL);
+                const dr = Math.round(dy / Catalog.CELL);
                 if (edges.left && edges.right) {
-                    Board.drag(index, Qt.rect(Math.max(0, Math.min(root.width - b.width, b.x)), Math.max(0, Math.min(root.height - b.height, b.y)), b.width, b.height), root.width, root.height);
+                    const target = Catalog.clamp(g, { col: start.col + dc, row: start.row + dr, cols: start.cols, rows: start.rows }, least);
+                    const spot = Catalog.fits(g, target, others) ? target : Catalog.nearest(g, target, others);
+                    if (spot)
+                        Board.drag(index, root.screen, spot);
                     return;
                 }
-                const x1 = edges.left ? Math.max(0, Math.min(b.x, start.x + start.width - kind.least[0])) : start.x;
-                const x2 = edges.right ? Math.min(root.width, Math.max(b.x + b.width, start.x + kind.least[0])) : start.x + start.width;
-                const y1 = edges.top ? Math.max(0, Math.min(b.y, start.y + start.height - kind.least[1])) : start.y;
-                const y2 = edges.bottom ? Math.min(root.height, Math.max(b.y + b.height, start.y + kind.least[1])) : start.y + start.height;
-                Board.drag(index, Qt.rect(x1, y1, x2 - x1, y2 - y1), root.width, root.height);
+                let left = start.col;
+                let right = start.col + start.cols;
+                let top = start.row;
+                let bottom = start.row + start.rows;
+                if (edges.left)
+                    left = Math.max(0, Math.min(left + dc, right - least.cols));
+                if (edges.right)
+                    right = Math.min(g.cols, Math.max(right + dc, left + least.cols));
+                if (edges.top)
+                    top = Math.max(0, Math.min(top + dr, bottom - least.rows));
+                if (edges.bottom)
+                    bottom = Math.min(g.rows, Math.max(bottom + dr, top + least.rows));
+                Board.drag(index, root.screen, Catalog.stretch(g, start, { col: left, row: top, cols: right - left, rows: bottom - top }, others));
             }
 
             component Grip: MouseArea {
                 property var edges: ({ left: true, right: true, top: true, bottom: true })
                 property point origin
-                property rect start
+                property var start: null
 
                 preventStealing: true
                 onPressed: mouse => {
                     root.forceActiveFocus();
                     Board.selected = frame.index;
                     origin = mapToItem(root, mouse.x, mouse.y);
-                    start = frame.box;
+                    start = root.plan.cells[frame.index] || null;
                 }
                 onPositionChanged: mouse => {
-                    if (!pressed)
+                    if (!pressed || start === null)
                         return;
                     const p = mapToItem(root, mouse.x, mouse.y);
                     if (Board.moving !== null || Math.abs(p.x - origin.x) + Math.abs(p.y - origin.y) > 3)
                         frame.follow(start, p.x - origin.x, p.y - origin.y, edges);
                 }
-                onReleased: {
-                    root.guides = [];
-                    Board.drop();
-                }
-                onCanceled: {
-                    root.guides = [];
-                    Board.moving = null;
-                }
+                onReleased: Board.drop(root.screen)
+                onCanceled: Board.moving = null
             }
 
             Rectangle {
@@ -427,10 +433,11 @@ FocusScope {
             }
 
             Btn {
-                icon: "overview"
-                text: root.snapping ? "Alignement actif" : "Alignement libre"
+                icon: "layout"
+                text: "Réorganiser automatiquement"
                 kind: "ghost"
-                onClicked: root.snapping = !root.snapping
+                enabled: Board.entries.some(e => Board.shownOn(e, root.screen.name))
+                onClicked: Board.arrange(root.screen)
             }
 
             Rectangle {
@@ -470,6 +477,8 @@ FocusScope {
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 94
         kind: "caption"
-        text: Board.entries.length === 0 ? "Aucun widget : commencez par en ajouter un." : "Glissez pour déplacer, tirez un bord pour redimensionner, double-cliquez pour les options."
+        text: Board.entries.length === 0 ? "Aucun widget : commencez par en ajouter un."
+            : root.stranded > 0 ? (root.stranded === 1 ? "Un widget ne tient pas" : root.stranded + " widgets ne tiennent pas") + " sur cet écran : réduisez ou retirez-en."
+            : "Glissez pour déplacer, tirez un bord pour redimensionner, double-cliquez pour les options. Les widgets s'alignent sur la grille."
     }
 }
