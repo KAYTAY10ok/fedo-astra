@@ -9,19 +9,35 @@ declare -A glyphs=(
   [8]="111 101 111 101 111" [9]="111 101 111 001 111" [:]="0 1 0 1 0"
 )
 
-restore() { printf '\e[?25h\e[?1049l'; }
+# Autowrap is off while the clock runs: a line that does not fit is cut at the edge, never folded.
+restore() { printf '\e[?7h\e[?25h\e[?1049l'; }
 trap 'restore; exit 0' EXIT INT TERM HUP
 # An empty handler is enough: the signal interrupts "read", and the loop goes on. Bash only lets a
 # trapped signal end "read" in POSIX mode.
 set -o posix
 trap ':' WINCH
-printf '\e[?1049h\e[?25l'
+printf '\e[?1049h\e[?25l\e[?7l'
 shopt -s checkwinsize
 
+# Largest scale at which the pixel clock fits in "$1" lines (0: it does not fit). The margins
+# count for larger sizes only: the smallest clock may fill the tile.
+fit() {
+  local room=$1 bit
+  scale=$((columns * 78 / 100 / width))
+  bit=$((room * 2 * 80 / 100 / height))
+  ((bit < scale)) && scale=$bit
+  if ((scale < 1 && width <= columns && (height + 1) / 2 <= room)); then scale=1; fi
+}
+
 draw() {
-  local now date width=0 height=5 scale index row bit glyph line pixels=() columns=${COLUMNS:-80} lines=${LINES:-24}
+  local now date='' format width=0 height=5 scale index row glyph line pixels=() below=0 top columns=${COLUMNS:-80} lines=${LINES:-24}
   printf -v now '%(%H:%M)T' -1
-  printf -v date '%(%A %-d %B)T' -1
+  # The longest date that fits on one line.
+  for format in '%A %-d %B' '%a %-d %b' '%d/%m'; do
+    printf -v date "%($format)T" -1
+    ((${#date} <= columns)) && break
+    date=''
+  done
 
   # One string of 0 and 1 per pixel row, with a one-pixel gap between glyphs.
   for ((row = 0; row < height; row++)); do
@@ -34,15 +50,32 @@ draw() {
   done
   width=${#pixels[0]}
 
-  # A half block is one column wide and half a line high, which is close to a square.
-  scale=$((columns * 78 / 100 / width))
-  bit=$(((lines - 3) * 2 * 80 / 100 / height))
-  ((bit < scale)) && scale=$bit
-  ((scale < 1)) && scale=1
+  # The date takes a line under the clock, after an empty one; without room for both, the clock wins.
+  scale=0
+  [ -n "$date" ] && fit $((lines - 2))
+  if ((scale < 1)); then
+    fit "$lines"
+    ((scale >= 1 && (height * scale + 1) / 2 + 2 > lines)) && date=''
+  fi
 
-  local drawn_width=$((width * scale)) half_rows=$((height * scale)) text_rows top left half upper lower column buffer=''
+  [ -n "$date" ] && below=2
+
+  if ((scale < 1)); then
+    # Too small for pixels: the time as text, centred, with the date under it when there is room.
+    ((lines < 3)) && date='' below=0
+    local shown=$now
+    ((${#shown} > columns)) && shown=${now/:/}
+    ((${#shown} > columns)) && shown=''
+    top=$(((lines - 1 - below) / 2))
+    printf '\e[2J\e[%d;%dH\e[1;97m%s\e[0m' $((top + 1)) $(((columns - ${#shown}) / 2 + 1)) "$shown"
+    [ -n "$date" ] && printf '\e[%d;%dH\e[90m%s\e[0m' $((top + 3)) $(((columns - ${#date}) / 2 + 1)) "$date"
+    return
+  fi
+
+  # A half block is one column wide and half a line high, which is close to a square.
+  local drawn_width=$((width * scale)) half_rows=$((height * scale)) text_rows left half upper lower column buffer=''
   text_rows=$(((half_rows + 1) / 2))
-  top=$(((lines - text_rows - 2) / 2))
+  top=$(((lines - text_rows - below) / 2))
   left=$(((columns - drawn_width) / 2))
   ((top < 0)) && top=0
   ((left < 0)) && left=0
@@ -63,7 +96,7 @@ draw() {
     buffer+="\e[$((top + half / 2 + 1));$((left + 1))H$line"
   done
   printf '\e[2J\e[97m%b\e[0m' "$buffer"
-  if ((top + text_rows + 2 <= lines && ${#date} <= columns)); then
+  if [ -n "$date" ]; then
     printf '\e[%d;%dH\e[90m%s\e[0m' $((top + text_rows + 2)) $(((columns - ${#date}) / 2 + 1)) "$date"
   fi
 }

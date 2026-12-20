@@ -49,12 +49,56 @@ keep() {
   done
 }
 
+# The Noctis fastfetch rule (/etc/profile.d/noctis-fastfetch.sh) picks the logo that fits the tile.
 fetch() {
   settle
   if command -v fastfetch >/dev/null; then
-    if [ -r "$generated/fastfetch.jsonc" ]; then fastfetch --config "$generated/fastfetch.jsonc"; else fastfetch; fi
+    [ -r /etc/profile.d/noctis-fastfetch.sh ] && . /etc/profile.d/noctis-fastfetch.sh
+    local run=fastfetch
+    declare -F noctis_fetch >/dev/null && run=noctis_fetch
+    if [ -r "$generated/fastfetch.jsonc" ]; then "$run" --config "$generated/fastfetch.jsonc"; else "$run"; fi
   fi
-  exec "${SHELL:-/bin/bash}"
+  # The shell must not show it a second time if the user asked for it in every new terminal.
+  NOCTIS_FETCH_SHOWN=1 exec "${SHELL:-/bin/bash}"
+}
+
+# Runs "$run <fit>" in the background of this shell, which can then react to a new window size:
+# once the size has settled, the program is started again if "$fit" now answers differently.
+# Programs that choose their layout at start, or redraw badly after a resize, always match the tile.
+follow() {
+  local name=$1 fit=$2 run=$3 shown child status terminal
+  terminal=$(stty -g)
+  trap ':' WINCH
+  settle
+  while true; do
+    shown=$("$fit")
+    "$run" "$shown" <&0 &
+    child=$!
+    while true; do
+      wait "$child"
+      status=$?
+      # "wait" also returns when a resize interrupts it: the program then still runs.
+      kill -0 "$child" 2>/dev/null || break
+      settle
+      if [ "$("$fit")" != "$shown" ]; then
+        # Background programs of a script ignore SIGINT unless they catch it themselves.
+        kill -INT "$child" 2>/dev/null
+        for _ in {1..10}; do kill -0 "$child" 2>/dev/null || break; sleep 0.1; done
+        kill -TERM "$child" 2>/dev/null
+        while kill -0 "$child" 2>/dev/null; do wait "$child"; done
+        stty "$terminal"
+        continue 2
+      fi
+    done
+    stty "$terminal"
+    ended "$name" "$status"
+  done
+}
+
+# Below a few lines or columns, a tile shows nothing rather than a broken picture.
+blank() {
+  printf '\e[2J\e[?25l'
+  exec sleep infinity
 }
 
 # btop shows an error instead of boxes that do not fit: pick the fullest preset of btop/tile.conf
@@ -70,35 +114,13 @@ system_preset() {
   fi
 }
 
-# btop runs in the background of this shell, which can then react to a new window size: the
-# preset is a start option, so btop is started again when another one fits better.
+system_run() {
+  exec btop --config "$share/theme/btop/tile.conf" --preset "$1"
+}
+
 system() {
-  local preset child status resized terminal
   command -v btop >/dev/null || fetch
-  terminal=$(stty -g)
-  trap 'resized=true' WINCH
-  settle
-  while true; do
-    resized=false
-    preset=$(system_preset)
-    btop --config "$share/theme/btop/tile.conf" --preset "$preset" <&0 &
-    child=$!
-    while true; do
-      wait "$child"
-      status=$?
-      $resized || break
-      settle
-      resized=false
-      if [ "$(system_preset)" != "$preset" ]; then
-        kill -INT "$child" 2>/dev/null
-        wait "$child"
-        stty "$terminal"
-        continue 2
-      fi
-    done
-    stty "$terminal"
-    ended btop "$status"
-  done
+  follow btop system_preset system_run
 }
 
 gpu() {
@@ -108,14 +130,36 @@ gpu() {
   fetch
 }
 
+# cava and cmatrix size their picture at start; a resize leaves broken bars or a rain cut short.
+# They are started again at the new size, and not at all in a tile too small for them.
+sized() {
+  local lines columns
+  read -r lines columns < <(stty size)
+  if ((lines >= $1 && columns >= $2)); then echo "$lines $columns"; else echo small; fi
+}
+
+audio_size() { sized 3 8; }
+
+audio_run() {
+  [ "$1" = small ] && blank
+  if [ -r "$generated/cava.conf" ]; then exec cava -p "$generated/cava.conf"; else exec cava; fi
+}
+
 audio() {
   command -v cava >/dev/null || fetch
-  if [ -r "$generated/cava.conf" ]; then keep cava -p "$generated/cava.conf"; else keep cava; fi
+  follow cava audio_size audio_run
+}
+
+matrix_size() { sized 4 8; }
+
+matrix_run() {
+  [ "$1" = small ] && blank
+  exec cmatrix -b -u 7 -C white
 }
 
 matrix() {
   command -v cmatrix >/dev/null || fetch
-  keep cmatrix -b -u 7 -C white
+  follow cmatrix matrix_size matrix_run
 }
 
 clock() {

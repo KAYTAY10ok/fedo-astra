@@ -5,6 +5,7 @@ The tests that need lua or Hyprland are skipped where these programs are absent.
 to run as root: run as an ordinary user with XDG_RUNTIME_DIR set to include its own verification.
 """
 import configparser
+import contextlib
 import json
 import os
 import re
@@ -275,6 +276,12 @@ class Files(unittest.TestCase):
         for file in (HYPR / "bin").iterdir():
             self.assertEqual(subprocess.run(["bash", "-n", file], capture_output=True, text=True).stderr, "", file.name)
 
+    @unittest.skipUnless(shutil.which("bash") and os.name == "posix", "needs bash")
+    def test_profile_script_syntax(self):
+        file = ROOT / "system/rootfs/etc/profile.d/noctis-fastfetch.sh"
+        self.assertNotIn(b"\r", file.read_bytes())
+        self.assertEqual(subprocess.run(["bash", "-n", file], capture_output=True, text=True).stderr, "")
+
     def test_cava_uses_an_input_that_fedora_builds(self):
         for file in (THEMES / "templates/cava.conf", SKEL / ".config/cava/config"):
             self.assertIn("\nmethod = pulse\n", file.read_text("utf-8"), str(file))
@@ -287,6 +294,63 @@ class Files(unittest.TestCase):
         values = theme.values_for(theme.mono("dark"), document, "/tmp/still #1.png")
         for name in manifest:
             self.assertNotIn("{{", theme.render((directory / name).read_text("utf-8"), values))
+
+
+def in_terminal(command, rows, columns, seconds=1.5):
+    """Everything "command" writes in the first seconds, in a terminal of rows x columns."""
+    import fcntl, pty, select, signal, struct, termios, time  # noqa: E401  POSIX only
+    pid, fd = pty.fork()
+    if pid == 0:
+        fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack("HHHH", rows, columns, 0, 0))
+        os.execvp("bash", ["bash", "-c", command])
+    output, end = b"", time.monotonic() + seconds
+    try:
+        while time.monotonic() < end:
+            if select.select([fd], [], [], 0.1)[0]:
+                try:
+                    output += os.read(fd, 65536)
+                except OSError:
+                    break
+    finally:
+        with contextlib.suppress(OSError):
+            os.killpg(pid, signal.SIGHUP)
+        os.waitpid(pid, 0)
+        os.close(fd)
+    return output.decode("utf-8", "replace")
+
+
+@unittest.skipUnless(shutil.which("bash") and os.name == "posix", "needs bash and a terminal")
+class Terminals(unittest.TestCase):
+    def test_the_clock_stays_inside_its_tile(self):
+        for rows, columns in ((40, 140), (12, 63), (4, 20), (3, 17), (2, 12), (1, 4)):
+            output = in_terminal(f"LC_ALL=C.UTF-8 exec {HYPR / 'bin/noctis-clock'}", rows, columns)
+            self.assertIn("\x1b[?7l", output, "autowrap is off")
+            drawn = re.findall(r"\x1b\[(\d+);(\d+)H(?:\x1b\[[\d;]*m)*([^\x1b]*)", output)
+            self.assertTrue(drawn, (rows, columns))
+            for row, column, text in drawn:
+                self.assertLessEqual(int(row), rows, (rows, columns, text))
+                self.assertLessEqual(int(column) - 1 + len(text), columns, (rows, columns, text))
+            digits = "".join(text for _, _, text in drawn)
+            self.assertTrue("█" in digits or re.search(r"\d\d:?\d\d", digits), (rows, columns))
+
+    @unittest.skipUnless(shutil.which("fastfetch"), "fastfetch is not installed")
+    def test_fastfetch_never_scrolls_its_logo_away(self):
+        with tempfile.TemporaryDirectory() as directory:
+            script = Path(directory, "fetch.sh")
+            script.write_text((ROOT / "system/rootfs/etc/profile.d/noctis-fastfetch.sh").read_text("utf-8")
+                              .replace("/usr/share/noctis/theme", str(THEMES)), "utf-8")
+            config = Path(directory, "config.jsonc")
+            config.write_text((SKEL / ".config/fastfetch/config.jsonc").read_text("utf-8")
+                              .replace("/usr/share/noctis/theme", str(THEMES)), "utf-8")
+            for rows, columns in ((40, 120), (19, 115), (24, 75), (12, 50)):
+                output = in_terminal(f". {script}; noctis_fetch --config {config}; echo PROMPT", rows, columns, 5)
+                self.assertIn("PROMPT", output)
+                printed = output[:output.index("PROMPT")]
+                if "@@" in printed:
+                    self.assertLessEqual(printed.count("\n") + 1, rows, f"{rows}x{columns}: the logo scrolled")
+                    plain = re.sub(r"\x1b\[[\d;?]*[A-Za-z]", "", printed).replace("\r", "").split("\n")
+                    self.assertEqual(plain[-2].strip(), "", "an empty line before the prompt")
+            self.assertNotIn("@@", printed, "no logo in a terminal of 12 lines")
 
 
 if __name__ == "__main__":
