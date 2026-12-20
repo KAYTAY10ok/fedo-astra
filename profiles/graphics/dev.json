@@ -17,7 +17,7 @@
     "blur": {"enabled": true, "size": 6, "passes": 2, "noise": 0.02, "contrast": 1.0, "brightness": 0.9, "vibrancy": 0.05},
     "shadow": {"enabled": true, "range": 10, "render_power": 3},
     "animations": "snappy",
-    "dim_inactive": false,
+    "dim_inactive": true,
     "float_by_default": false
   },
   "shell": {

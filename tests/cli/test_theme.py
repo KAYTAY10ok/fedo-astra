@@ -88,6 +88,22 @@ class Templates(Case):
             for name, text in theme.render_all(tokens, profile, self.wallpaper).items():
                 self.assertNotIn("{{", text, f"{identifier}: {name}")
 
+    def test_focused_window_stands_out(self):
+        for scheme in theme.MONO:
+            for accent in (None, "#000000", "#ffffff", "#808080", "#2b2b30", "#3a3a40", "#c6c6cd"):
+                tokens = theme.mono(scheme, accent)
+                files = theme.render_all(tokens, {"id": "x"}, "")
+                borders = dict((name, (rgb, alpha)) for name, rgb, alpha
+                               in re.findall(r'(border_\w+) = "rgba\((\w{6})(\w{2})\)"', files["hypr/colors.lua"]))
+                active, inactive = borders["border_active"], borders["border_inactive"]
+                self.assertEqual(active[1], "ff")
+                self.assertGreaterEqual(color.contrast("#" + active[0], "#" + inactive[0]), 2.0, f"{scheme} {accent}")
+                kitty = files["theme/kitty.conf"]
+                cursor = re.search(r"^cursor (#\w{6})$", kitty, re.M)[1]
+                cursor_text = re.search(r"^cursor_text_color (#\w{6})$", kitty, re.M)[1]
+                self.assertGreaterEqual(color.contrast(cursor, tokens["bg"]), 6.99, f"{scheme} {accent}")
+                self.assertGreaterEqual(color.contrast(cursor, cursor_text), 6.99, f"{scheme} {accent}")
+
     def test_hostile_brand_stays_data(self):
         (self.prefix / "etc/noctis/branding.conf").write_text("NAME='Nuit \"x\" #1'\n")
         files = theme.render_all(theme.mono("dark"), {"id": "x"}, "")
