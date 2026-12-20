@@ -23,11 +23,24 @@ Page {
     Grid {
         id: grid
 
+        // Every card of a row as tall as the tallest one.
+        readonly property real tallest: {
+            let most = 0;
+            for (let i = 0; i < cards.count; i++) {
+                const card = cards.itemAt(i);
+                if (card)
+                    most = Math.max(most, card.needed);
+            }
+            return most;
+        }
+
         width: parent.width
-        columns: 2
+        columns: width >= 640 ? 2 : 1
         spacing: 14
 
         Repeater {
+            id: cards
+
             model: root.layouts
 
             Rectangle {
@@ -35,18 +48,27 @@ Page {
 
                 required property var modelData
                 readonly property bool current: modelData.id === root.layout
+                readonly property real pad: 14
+                // Side by side while the text keeps a comfortable width, the text under the drawing otherwise.
+                readonly property real drawingWidth: Math.min(150, Math.max(110, width * 0.34))
+                readonly property bool stacked: width - drawingWidth - 3 * pad < 190
+                readonly property real needed: stacked ? pad + drawing.height + 12 + words.implicitHeight + pad
+                                                       : Math.max(drawing.height, words.implicitHeight) + 2 * pad
 
-                width: (grid.width - grid.spacing) / 2
-                height: 122
+                width: (grid.width - grid.spacing * (grid.columns - 1)) / grid.columns
+                height: Math.max(needed, grid.tallest)
                 radius: Theme.radiusCard
                 color: current ? Theme.cardActive : Theme.card
                 border.width: 1
                 border.color: current ? Theme.fgDim : Theme.line
+                clip: true
                 activeFocusOnTab: true
                 Accessible.role: Accessible.RadioButton
                 Accessible.name: modelData.name
+                Accessible.description: modelData.detail
                 Accessible.checked: current
                 Keys.onReturnPressed: Editor.commit("hyprland.layout", modelData.id)
+                Keys.onSpacePressed: Editor.commit("hyprland.layout", modelData.id)
 
                 HoverFill {
                     area: area
@@ -55,10 +77,10 @@ Page {
                 LayoutDiagram {
                     id: drawing
 
-                    x: 14
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 150
-                    height: 92
+                    x: option.stacked ? (option.width - width) / 2 : option.pad
+                    y: option.stacked ? option.pad : (option.height - height) / 2
+                    width: option.stacked ? Math.min(option.width - 2 * option.pad, 220) : option.drawingWidth
+                    height: Math.round(width * 92 / 150)
                     layout: option.modelData.id
                     gapIn: 5
                     gapOut: 2
@@ -66,22 +88,26 @@ Page {
                 }
 
                 Column {
-                    anchors.left: drawing.right
-                    anchors.leftMargin: 16
-                    anchors.right: parent.right
-                    anchors.rightMargin: 14
-                    anchors.verticalCenter: parent.verticalCenter
+                    id: words
+
+                    x: option.stacked ? option.pad : drawing.x + drawing.width + option.pad
+                    y: option.stacked ? drawing.y + drawing.height + 12 : (option.height - height) / 2
+                    width: option.width - x - option.pad
                     spacing: 5
 
                     Row {
+                        width: parent.width
                         spacing: 8
 
                         Txt {
+                            width: Math.min(implicitWidth, parent.width - (mark.visible ? mark.width + parent.spacing : 0))
                             font.weight: Font.DemiBold
                             text: option.modelData.name
                         }
 
                         Icon {
+                            id: mark
+
                             anchors.verticalCenter: parent.verticalCenter
                             visible: option.current
                             name: "check"
@@ -91,7 +117,7 @@ Page {
 
                     Txt {
                         width: parent.width
-                        wrapMode: Text.Wrap
+                        wrapMode: Text.WordWrap
                         kind: "caption"
                         lineHeight: 1.15
                         text: option.modelData.detail
