@@ -27,8 +27,18 @@ Singleton {
     }
 
     function iconFor(appId: string): string {
+        return themedIcon(appId) || icon("application-x-executable");
+    }
+
+    // Without the generic fallback, for views that draw their own placeholder.
+    function themedIcon(appId: string): string {
         const entry = find(appId);
-        return icon(entry ? entry.icon : appId) || icon(appId.toLowerCase()) || icon("application-x-executable");
+        return icon(entry ? entry.icon : appId) || icon(appId.toLowerCase());
+    }
+
+    // The shell's own windows (Réglages, Bienvenue) have no desktop entry.
+    function isShell(appId: string): bool {
+        return appId.toLowerCase() === "org.quickshell";
     }
 
     function launch(entry: var): void {

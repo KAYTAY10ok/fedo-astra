@@ -10,10 +10,15 @@ PanelWindow {
     required property var modelData
     readonly property string side: ShellState.dock.position
     readonly property bool vertical: side !== "bottom"
-    readonly property real unit: Math.max(28, Math.min(96, ShellState.dock.size))
     readonly property bool magnify: Prefs.get("dockMagnify") && Theme.animated
     readonly property real growth: magnify ? 0.42 : 0
     readonly property real pad: 8
+    readonly property real spacing: 6
+    readonly property int slots: 1 + (Hypr.available ? 1 : 0) + entries.length
+    // Length left for the slots once the plate, the separator and the gaps are counted.
+    readonly property real room: (vertical ? modelData.height - 96 : modelData.width - 32) - pad * 2 - (entries.length > 0 ? spacing + 1 : 0) - spacing * (slots - 1)
+    // The chosen size, reduced when the entries would not fit along the screen.
+    readonly property real unit: Math.floor(Math.max(20, Math.min(Math.max(28, Math.min(96, ShellState.dock.size)), room / slots)))
     readonly property real thickness: unit + pad * 2
     readonly property int edge: 8
     readonly property bool autohide: ShellState.dock.autohide || Ui.dockHidden
@@ -22,11 +27,21 @@ PanelWindow {
     readonly property bool revealed: !covered && (!autohide || hover.hovered || menuFor !== null)
     property var menuFor: null
     property real pointer: -1
+    // Where the slots start along the dock: magnification is computed from these resting places.
+    readonly property real origin: vertical ? shelf.y + plate.y + items.y : shelf.x + plate.x + items.x
+    // While the pointer is on the dock, the input region also covers the magnified tiles.
+    readonly property real reach: magnify && hover.hovered ? unit * growth : 0
 
     // Favourites first, then running applications that are not pinned.
     readonly property var entries: {
         const items = Prefs.get("dockFavorites").map(id => Apps.find(id)).filter(e => e).map(e => ({ id: e.id, entry: e, pinned: true, windows: [] }));
         for (const window of ToplevelManager.toplevels.values) {
+            if (Apps.isShell(window.appId)) {
+                // Each shell window is its own item, drawn with a shell glyph.
+                const welcome = window.title === "Bienvenue";
+                items.push({ id: "shell:" + (window.title || "Réglages"), entry: null, pinned: false, windows: [window], title: window.title || "Réglages", glyph: welcome ? "noctis" : "gear" });
+                continue;
+            }
             const entry = Apps.find(window.appId);
             const id = entry ? entry.id : window.appId;
             let item = items.find(i => i.id === id);
@@ -64,11 +79,12 @@ PanelWindow {
     exclusiveZone: autohide ? 0 : thickness + edge
     WlrLayershell.layer: WlrLayer.Top
     WlrLayershell.namespace: "noctis-dock"
+    // Follows only the number of entries and the hover state, never the magnification itself.
     mask: Region {
-        x: root.revealed ? shelf.x : root.side === "right" ? root.width - 2 : root.vertical ? 0 : shelf.x
-        y: root.revealed ? shelf.y : root.vertical ? shelf.y : root.height - 2
-        width: !root.revealed && root.vertical ? 2 : shelf.width
-        height: !root.revealed && !root.vertical ? 2 : shelf.height
+        x: root.revealed ? shelf.x - (root.side === "right" ? root.reach : 0) : root.side === "right" ? root.width - 2 : root.vertical ? 0 : shelf.x
+        y: root.revealed ? shelf.y - (root.vertical ? 0 : root.reach) : root.vertical ? shelf.y : root.height - 2
+        width: !root.revealed && root.vertical ? 2 : shelf.width + (root.revealed && root.vertical ? root.reach : 0)
+        height: !root.revealed && !root.vertical ? 2 : shelf.height + (root.revealed && !root.vertical ? root.reach : 0)
     }
 
     anchors {
@@ -137,8 +153,8 @@ PanelWindow {
                 id: items
 
                 anchors.centerIn: parent
-                columns: root.vertical ? 1 : 99
-                spacing: 6
+                columns: root.vertical ? 1 : Math.max(1, root.slots + 1)
+                spacing: root.spacing
                 horizontalItemAlignment: Grid.AlignHCenter
                 verticalItemAlignment: Grid.AlignVCenter
 

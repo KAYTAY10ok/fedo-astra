@@ -11,7 +11,8 @@ PopupWindow {
     required property var dock
     readonly property var item: dock.menuFor ? dock.menuFor.item : null
     readonly property var point: dock.menuFor ? dock.menuFor.at : Qt.point(0, 0)
-    readonly property real clearance: dock.unit / 2 + dock.pad + 8
+    // Clears the plate and a magnified tile.
+    readonly property real clearance: dock.unit / 2 + dock.pad + dock.unit * dock.growth + 4
 
     function close(): void {
         dock.menuFor = null;
