@@ -217,3 +217,20 @@ Non testé : démarrer un vrai Windows depuis ce menu, et tout ordinateur réel.
 Le 18 décembre 2026, l'image de cette section a été écrite sur une clé de 8 Go (8 053 063 680 octets), puis relue en
 entier depuis la clé : même SHA-256 que l'image, signature MBR et en-tête GPT présents. La clé n'a pas encore démarré
 un ordinateur réel.
+
+## 11. Corrections d'affichage (20 décembre 2026)
+
+Six bugs vus sur le portable de test (photos de l'utilisateur), corrigés puis vérifiés **dans une session sway sans
+écran** (WSL, Quickshell 0.2.1, kitty 0.49.2), pas sous Hyprland ni sur le portable.
+
+| Bug | Vérification | Résultat |
+| --- | --- | --- |
+| Cartes de « Espaces et dispositions » qui débordent | Captures en 1920×1080, 1366×768 et 940×700 | Rien ne déborde ; une colonne quand la fenêtre est étroite |
+| Terminal sans focus visible | Test du contraste des couleurs (mono, 7 accents) ; capture kitty | Curseur bloc blanc visible ; bordure de 2 px et atténuation non vérifiables sous sway |
+| Tuiles horloge, cmatrix, cava coupées | Tests automatiques ; capture de la tuile horloge à 200×130 | Horloge entière, police réduite |
+| Widgets qui se superposent | Tests de grille sur 7 profils et 5 résolutions ; captures avec les widgets du profil libre | Aucun chevauchement, même en 940×700 |
+| Dock qui clignote | 6 captures à 80 ms d'intervalle, pointeur immobile, à 4 positions | Images identiques ; l'icône agrandie reste dans le dock |
+| fastfetch qui se coupe, lignes repliées | Captures à 1100×700, 640×420, 420×300 | La police du terminal se réduit (6,5 pt au minimum) ; aucune ligne repliée |
+
+Le test de toutes les surfaces du shell passe en profils cinématique et mono, en 1920×1080 et 1366×768, sans
+avertissement QML. Reste à vérifier sur le portable : bordure et atténuation sous Hyprland, rendu réel des polices.
