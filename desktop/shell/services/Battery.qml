@@ -15,7 +15,7 @@ Singleton {
     readonly property real remaining: !present ? 0 : charging ? device.timeToFull : device.timeToEmpty
     readonly property string statusText: !present ? "" : device.state === UPowerDeviceState.FullyCharged ? "Chargée" : charging ? remaining > 0 ? "Pleine dans " + Units.duration(remaining) : "En charge" : remaining > 0 ? Units.duration(remaining) + " restantes" : "Sur batterie"
 
-    // Power profiles are served by tuned-ppd on Fedora 45.
+    // Served by tuned-ppd, or by power-profiles-daemon in the Lite edition: same D-Bus interface.
     readonly property var profiles: [
         { id: PowerProfile.PowerSaver, name: "Économie", icon: "leaf" },
         { id: PowerProfile.Balanced, name: "Équilibré", icon: "gauge" },

@@ -130,12 +130,12 @@ class Assistant:
         self.c = {
             "mode": None, "lang": "fr_CH.UTF-8", "keyboard": "ch-fr", "source": "offline", "timezone": "Europe/Zurich",
             "hostname": "noctis", "bundles": ["dev", "virt", "security"], "graphics": "cinematic",
-            "security": "daily", "boot_mode": "cinematic", "encrypt": True, "passphrase": "",
+            "security": "daily", "boot_mode": "cinematic", "edition": "standard", "encrypt": True, "passphrase": "",
             "disk": None, "other_disks": [], "user": {"name": "", "gecos": "", "password_hash": ""},
         }
         self.light = detect.low_memory()
         if self.light:      # only other defaults: every choice stays available
-            self.c.update(graphics="performance", boot_mode="performance", bundles=[])
+            self.c.update(edition="lite", graphics="performance", boot_mode="performance", bundles=[])
         self.has_offline = os.path.isdir(os.path.join(MEDIA, "repo", "repodata"))
 
     def run(self):
@@ -147,7 +147,7 @@ class Assistant:
                          ("Aucun disque n'est modifié avant ta confirmation écrite.", 0), ("", 0),
                          ("Entrée pour commencer", bold)])
         steps = [self.language, self.keyboard, self.mode, self.source, self.disk, self.dual_boot, self.encryption,
-                 self.identity, self.timezone, self.profiles, self.bundles, self.summary]
+                 self.identity, self.timezone, self.edition, self.profiles, self.bundles, self.summary]
         i, direction = 0, 1
         while i < len(steps):
             self.ui.step = (i + 1, len(steps))
@@ -340,6 +340,15 @@ class Assistant:
         self.c["timezone"] = ZONES[self.ui.menu("Fuseau horaire", [(z, "", True) for z in ZONES],
                                                 selected=ZONES.index(self.c["timezone"]))]
 
+    def edition(self):
+        ids = list(ksgen.EDITIONS)
+        chosen = ids[self.ui.menu("Édition", [(v, "", True) for v in ksgen.EDITIONS.values()], selected=ids.index(self.c["edition"]), intro=(
+            "Peu de mémoire sur cet ordinateur : « Lite » est conseillée. " if self.light else "")
+            + "Même système et même sécurité. Pour changer plus tard : noctis edition apply.")]
+        if chosen != self.c["edition"]:     # only other defaults for the next questions
+            look = "performance" if chosen == "lite" else "cinematic"
+            self.c.update(edition=chosen, graphics=look, boot_mode=look)
+
     def profiles(self):
         for key, title, options, intro in (
             ("graphics", "Apparence au premier démarrage", ksgen.GRAPHICS,
@@ -384,6 +393,7 @@ class Assistant:
                 + ("effacé aussi." if c["mode"] == "erase" else "remplacé."))] if lost else []),
             ("Chiffrement", "LUKS2" if c["encrypt"] else "aucun"),
             ("Compte", f"{c['user']['name']} sur {c['hostname']}"),
+            ("Édition", ksgen.EDITIONS[c["edition"]].split(" : ")[0]),
             ("Logiciels", ("cette clé, hors ligne" if c["source"] == "offline" else "Internet")
              + f", {len(c['bundles'])} groupe(s) en plus du bureau"),
         ])
@@ -431,7 +441,10 @@ def load_answers(path):
 
 def package_lists(choices):
     texts = []
-    for name in ["base", "desktop"] + choices["bundles"]:
+    names = ["base", "desktop"] + choices["bundles"]
+    if choices.get("edition", "standard") != "standard":
+        names.append("editions/" + choices["edition"])
+    for name in names:
         with open(os.path.join(MEDIA, "packages", name + ".list"), encoding="utf-8") as f:
             texts.append(f.read())
     return texts

@@ -110,6 +110,14 @@ default_session() {
   chown sddm:sddm /var/lib/sddm/state.conf && chmod 0600 /var/lib/sddm/state.conf && restorecon -RF /var/lib/sddm
 }
 
+edition() {
+  # Chosen in the assistant, or active since: a later run must not go back to the first choice.
+  local name
+  name=$(sed -n 's/^EDITION=//p' /etc/noctis/edition.conf 2>/dev/null)
+  name=${name:-$(choice edition)}
+  /usr/libexec/noctis/noctis-helper-system edition-apply "${name:-standard}"
+}
+
 login_lockout() {
   # Slows down password guessing. The limits are in /etc/security/faillock.conf.
   authselect enable-feature with-faillock && authselect check
@@ -218,6 +226,7 @@ step must "Identité et profils" identity
 step must "Fichiers du compte" user_files
 step must "Services" services
 once must "Services inactifs" idle_services
+step warn "Édition" edition
 once warn "Mises à jour automatiques" automatic_updates
 step warn "Session par défaut" default_session
 step warn "Verrouillage après erreurs" login_lockout

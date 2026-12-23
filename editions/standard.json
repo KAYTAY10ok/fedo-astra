@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "id": "standard",
+  "name": "Standard",
+  "description": "L'édition complète : effets, widgets et tous les réglages d'origine.",
+  "graphics_profile": "cinematic",
+  "power_service": "tuned"
+}

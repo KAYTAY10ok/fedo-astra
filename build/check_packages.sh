@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Check that every name in packages/*.list exists, and report the real download/install size.
+# Check that every name in packages/*.list and packages/editions/*.list exists, and report the real download/install size.
 # Usage: check_packages.sh [list...]   (default: all lists)
 set -euo pipefail
 cd "$(dirname "$0")/../packages"
-lists=("$@"); [[ $# -gt 0 ]] || lists=(*.list)
+lists=("$@"); [[ $# -gt 0 ]] || lists=(*.list editions/*.list)
 COPR='copr:copr.fedorainfracloud.org:sdegler:hyprland'
 status=0
 for list in "${lists[@]}"; do

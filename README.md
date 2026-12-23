@@ -9,6 +9,7 @@ de Fedora.
 | Installer | [docs/INSTALLATION.md](docs/INSTALLATION.md) |
 | Garder Windows à côté | [docs/DOUBLE-DEMARRAGE.md](docs/DOUBLE-DEMARRAGE.md) |
 | Mettre à jour sans réinstaller | [docs/MISES-A-JOUR.md](docs/MISES-A-JOUR.md) |
+| Alléger un ordinateur de 4 Go (édition Lite) | [docs/EDITIONS.md](docs/EDITIONS.md) |
 | Réparer | [docs/RECUPERATION.md](docs/RECUPERATION.md) |
 | Comprendre les niveaux de sécurité | [security/profils.md](security/profils.md) |
 | Retirer | [docs/DESINSTALLATION.md](docs/DESINSTALLATION.md) |
@@ -30,6 +31,7 @@ de Fedora.
 | `desktop/` | Hyprland, interface Quickshell, thèmes, KDE, fichiers du compte |
 | `profiles/` | Profils graphiques et niveaux de sécurité |
 | `modules/` | Catalogue des logiciels optionnels |
+| `editions/` | Éditions : réglages posés sur la même base |
 | `boot/`, `login/` | Menu GRUB, animations Plymouth, écran de connexion |
 | `system/` | Réglages système et confidentialité |
 | `branding/`, `wallpapers/` | Logo, icônes et fonds d'écran originaux, avec leurs générateurs |

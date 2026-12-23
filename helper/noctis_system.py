@@ -249,6 +249,12 @@ def verb_brand_apply(args):
     return noctis_branding.verb_brand_apply(args)
 
 
+def verb_edition_apply(args):
+    import noctis_edition
+
+    return noctis_edition.verb_edition_apply(args)
+
+
 # ------------------------------------------------------------------------------- arguments
 
 

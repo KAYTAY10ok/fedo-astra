@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "id": "lite",
+  "name": "Lite",
+  "description": "Pour les ordinateurs d'environ 4 Go : mêmes outils et même sécurité, sans effet visuel, avec des services plus légers et une mémoire mieux compressée.",
+  "graphics_profile": "performance",
+  "power_service": "power-profiles-daemon"
+}

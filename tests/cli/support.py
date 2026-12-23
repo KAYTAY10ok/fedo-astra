@@ -26,7 +26,7 @@ MP4 = b"\0\0\0\x20ftypisom\0\0\x02\0isomiso2avc1mp41"
 GIF = b"GIF89a\x01\0\x01\0\0\0\0;"
 
 COPIES = {"profiles/graphics": "profiles/graphics", "profiles/security": "profiles/security", "desktop/themes/templates": "theme/templates",
-          "modules": "modules", "desktop/hyprland/sessions": "hypr/sessions"}
+          "modules": "modules", "editions": "editions", "desktop/hyprland/sessions": "hypr/sessions"}
 
 
 class Case(unittest.TestCase):
