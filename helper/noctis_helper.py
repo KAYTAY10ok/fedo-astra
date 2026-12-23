@@ -312,6 +312,7 @@ GROUPS = {
         "boot-mode": "verb_boot_mode",
         "boot-menu": "verb_boot_menu",
         "brand-apply": "verb_brand_apply",
+        "edition-apply": "verb_edition_apply",
         "snapshot-create": "verb_snapshot_create",
         "snapshot-list": "verb_snapshot_list",
         "snapshot-restore": "verb_snapshot_restore",

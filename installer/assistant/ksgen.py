@@ -58,6 +58,7 @@ GRAPHICS = {
     "dev": "Développement", "minimal-dark": "Minimaliste sombre", "minimal-light": "Minimaliste clair",
     "performance": "Ultra Performance",
 }
+EDITIONS = {"standard": "Standard : effets, widgets, tous les réglages", "lite": "Lite : mêmes outils, pour environ 4 Go de mémoire"}
 BOOT_MODES = {"cinematic": "Cinématique", "performance": "Ultra Performance"}
 SECURITY = {"daily": "Quotidien", "secure-network": "Réseau sécurisé", "lockdown": "Confinement"}
 
@@ -102,7 +103,7 @@ def validate(choices):
         if bundle not in BUNDLES:
             raise ChoiceError(f"groupe inconnu : {bundle}")
     if choices["graphics"] not in GRAPHICS or choices["security"] not in SECURITY \
-            or choices["boot_mode"] not in BOOT_MODES:
+            or choices["boot_mode"] not in BOOT_MODES or choices.get("edition", "standard") not in EDITIONS:
         raise ChoiceError("profil inconnu")
     if not re.fullmatch(r"[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*", choices["timezone"]):
         raise ChoiceError("fuseau horaire invalide")
@@ -162,7 +163,8 @@ def packages_section(package_lists):
     wanted, excluded = [], []
     for text in package_lists:
         w, e = read_package_list(text)
-        wanted += w
+        # A later list may replace a package of an earlier one (editions).
+        wanted = [name for name in wanted if name not in e] + w
         excluded += e
     lines = ["%packages"] + list(dict.fromkeys(wanted)) + ["-" + p for p in dict.fromkeys(excluded)] + ["%end"]
     return lines
@@ -209,7 +211,7 @@ def public_choices(choices):
     """What the installed system needs to know. Never contains a secret."""
     return {
         "mode": choices["mode"], "graphics_profile": choices["graphics"], "security_profile": choices["security"],
-        "boot_mode": choices["boot_mode"], "bundles": choices["bundles"], "source": choices["source"],
+        "boot_mode": choices["boot_mode"], "edition": choices.get("edition", "standard"), "bundles": choices["bundles"], "source": choices["source"],
         "dual_boot": choices["mode"] != "erase" or bool(kept_systems(choices)), "user": choices.get("user", {}).get("name"),
         "lang": choices["lang"], "keyboard": choices["keyboard"],
     }

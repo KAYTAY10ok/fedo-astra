@@ -27,6 +27,6 @@ Column {
         width: parent.width
         wrapMode: Text.Wrap
         kind: "caption"
-        text: "Le service tuned-ppd n'est pas actif : les modes d'alimentation ne sont pas disponibles."
+        text: "Leur service n'est pas actif : les modes d'alimentation ne sont pas disponibles."
     }
 }

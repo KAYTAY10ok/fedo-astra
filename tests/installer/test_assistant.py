@@ -174,6 +174,25 @@ class LowMemory(unittest.TestCase):
             self.assertEqual(a.c["security"], "daily")
             self.assertTrue(a.c["encrypt"])
             self.assertEqual(bool(a.c["bundles"]), not low)
+            self.assertEqual(a.c["edition"], "lite" if low else "standard")
+
+    def test_edition_choice(self):
+        for low, picked, expected in ((True, 0, ("standard", "cinematic")), (True, 1, ("lite", "performance")), (False, 1, ("lite", "performance"))):
+            with mock.patch.object(detect, "low_memory", return_value=low):
+                a = assistant.Assistant(mock.Mock(menu=mock.Mock(return_value=picked)))
+            a.edition()
+            self.assertEqual((a.c["edition"], a.c["graphics"]), expected)
+
+    def test_lite_packages(self):
+        with mock.patch.object(assistant, "MEDIA", str(TOP)):
+            texts = {name: assistant.package_lists(choices(edition=name)) for name in ksgen.EDITIONS}
+        sections = {name: ksgen.packages_section(lists) for name, lists in texts.items()}
+        self.assertIn("tuned-ppd", sections["standard"])
+        self.assertNotIn("tuned-ppd", sections["lite"])
+        self.assertTrue({"-tuned-ppd", "-tuned", "power-profiles-daemon"} <= set(sections["lite"]))
+        self.assertEqual(ksgen.public_choices(choices(edition="lite"))["edition"], "lite")
+        with self.assertRaises(ksgen.ChoiceError):
+            ksgen.validate(choices(edition="../x"))
 
 
 class Detection(unittest.TestCase):

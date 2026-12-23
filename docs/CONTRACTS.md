@@ -70,6 +70,7 @@ noctis vpn list | up <name> | down | killswitch on|off | status
 noctis wallpaper set <path> [--monitor NAME] [--profile ID] | next | list | pause | resume | status | settings
 noctis theme show | set-palette | set-icons | set-fonts | reset
 noctis theme from-wallpaper [<path>] | set-scheme dark|light | set-accent <hex>
+noctis edition list | current | apply standard|lite
 noctis boot mode cinematic|performance | status
 noctis boot menu --timeout N --default fedora|windows|saved
 noctis brand set-name <name> | set-logo <svg> | set-avatar <image>
@@ -172,7 +173,7 @@ only its own verbs. Every verb prints one JSON document `{"ok": true|false, "err
 | `noctis-helper-restore` | `net-restore` | `org.noctis.net.restore` | `auth_admin_keep` |
 | `noctis-helper-vpn` | `killswitch on\|off` | `org.noctis.vpn.killswitch` | `auth_admin_keep` |
 | `noctis-helper-state` | `refresh` | `org.noctis.state.refresh` | `yes` |
-| `noctis-helper-system` | `boot-mode M`, `boot-menu --timeout N --default ID`, `brand-apply`, `snapshot-create D`, `snapshot-list`, `snapshot-restore N`, `update-apply [--offline]` | `org.noctis.system.configure` | `auth_admin_keep` |
+| `noctis-helper-system` | `boot-mode M`, `boot-menu --timeout N --default ID`, `brand-apply`, `edition-apply standard\|lite`, `snapshot-create D`, `snapshot-list`, `snapshot-restore N`, `update-apply [--offline]` | `org.noctis.system.configure` | `auth_admin_keep` |
 | `noctis-helper-module` | `install ID`, `remove ID` | `org.noctis.module.manage` | `auth_admin_keep` |
 
 Strictness order: daily < secure-network < lockdown.
@@ -225,6 +226,7 @@ borders, btop, cava, fastfetch, hyprlock, GTK (adw-gtk3 + `gtk.css`), Qt (qt6ct 
 | `login/sddm/noctis/` | `/usr/share/sddm/themes/noctis/` |
 | `wallpapers/` | `/usr/share/noctis/wallpapers/` |
 | `modules/*.json`, `modules/locks/` | `/usr/share/noctis/modules/` |
+| `editions/` | `/usr/share/noctis/editions/` (active one: `/etc/noctis/edition.conf`, see [EDITIONS.md](EDITIONS.md)) |
 | `docs/`, `security/*.md` | `/usr/share/doc/noctis/`, `/usr/share/doc/noctis/security/` |
 | `branding/` | `/usr/share/noctis/branding/` |
 | `desktop/kde/rootfs/`, `boot/rootfs/`, `login/rootfs/` | `/` |
@@ -239,7 +241,7 @@ ISO additions to the official Fedora netinst image:
 | `/noctis.ks` | kickstart, passed with `inst.ks` |
 | `/updates.img` | overlay of the installer runtime: assistant and pinned keys in `/usr/share/noctis-installer/`, signature enforcement, artwork |
 | `/noctis/payload.tar.zst` + `.sha256` + `.manifest` | files installed on the target, verified before extraction |
-| `/noctis/packages/*.list` | package lists read by the assistant |
+| `/noctis/packages/*.list`, `editions/*.list` | package lists read by the assistant |
 | `/noctis/repo/` (full edition only) | offline repository, every RPM signature-checked at build and again before the installation |
 
 Login manager: **SDDM** (Fedora package, themeable in QML). The Plasma Login Manager 6.8 package

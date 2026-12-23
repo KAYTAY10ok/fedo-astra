@@ -39,6 +39,18 @@ dnf5 -y "${dnf_args[@]}" --exclude="$excluded" --setopt=keepcache=1 install --st
   > "$OUT/resolve.log" 2>&1 || { tail -30 "$OUT/resolve.log" >&2; exit 1; }
 rm -f "$OUT"/packages/*.rpm
 find "$WORK/transaction" -name '*.rpm' -exec mv -t "$OUT/packages" {} +
+# Editions replace some packages by others that exclude them: each one is resolved on its own.
+edition_names() { # names of base, desktop and an edition, without those the edition removes
+  grep -hvE '^\s*(#|$|-)' "$TOP"/packages/{base,desktop}.list "$1" | sed 's/#.*//' | awk 'NF{print $1}' \
+    | grep -vxF -f <(sed -n 's/^-//p' "$1"; echo "#")
+}
+for list in "$TOP"/packages/editions/*.list; do
+  mapfile -t names < <(edition_names "$list")
+  dnf5 -y "${dnf_args[@]}" --exclude="$excluded,$(sed -n 's/^-//p' "$list" | paste -sd,)" --setopt=keepcache=1 \
+    install --store="$WORK/edition" "${names[@]}" > "$OUT/resolve-edition.log" 2>&1 || { tail -30 "$OUT/resolve-edition.log" >&2; exit 1; }
+  find "$WORK/edition" -name '*.rpm' -exec mv -n -t "$OUT/packages" {} +
+  rm -rf "$WORK/edition"
+done
 [[ -n "$(find "$OUT/packages" -name '*.rpm' -print -quit)" ]] || { echo "no package downloaded" >&2; exit 1; }
 
 rpmkeys --dbpath "$WORK/rpmdb" --import "$TOP"/installer/keys/*.asc
@@ -65,12 +77,16 @@ esac > "$WORK/comps.xml"
 createrepo_c --quiet -g "$WORK/comps.xml" --revision "noctis-$REL" "$OUT"
 
 # The repository must be self-sufficient for every combination offered by the assistant.
-for extra in "" dev virt security office creative all; do
-  lists=("$TOP"/packages/base.list "$TOP"/packages/desktop.list)
+for extra in "" dev virt security office creative all editions/lite; do
+  lists=("$TOP"/packages/base.list "$TOP"/packages/desktop.list) without=$excluded
   case "$extra" in "") ;; all) lists=("$TOP"/packages/*.list) ;; *) lists+=("$TOP/packages/$extra.list") ;; esac
   mapfile -t names < <(grep -hvE '^\s*(#|$|-)' "${lists[@]}" | sed 's/#.*//' | awk 'NF{print $1}')
+  if [[ "$extra" == editions/* ]]; then
+    mapfile -t names < <(edition_names "$TOP/packages/$extra.list")
+    without+=",$(sed -n 's/^-//p' "$TOP/packages/$extra.list" | paste -sd,)"
+  fi
   dnf5 --installroot="$WORK/closure" --releasever=$REL --setopt=reposdir="$WORK/none" --setopt=cachedir="$WORK/closure-cache" \
-    --repofrompath=offline,"file://$OUT" --repo=offline --exclude="$excluded" --no-gpgchecks --assumeno install "${names[@]}" > "$WORK/closure.log" 2>&1 || true
+    --repofrompath=offline,"file://$OUT" --repo=offline --exclude="$without" --no-gpgchecks --assumeno install "${names[@]}" > "$WORK/closure.log" 2>&1 || true
   if ! grep -q 'Installing:' "$WORK/closure.log" || grep -qE 'Problem|No match|Skipping' "$WORK/closure.log"; then
     grep -E 'Problem|No match|nothing provides|Skipping' "$WORK/closure.log" | head >&2
     echo "offline repository incomplete for: base desktop $extra" >&2

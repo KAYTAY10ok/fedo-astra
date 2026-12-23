@@ -1,0 +1,6 @@
+# Differences of the Lite edition, applied after every other list. "noctis edition apply" makes the same
+# exchange on an installed machine. KDE Plasma stays: it uses no memory until its session is opened.
+# Two Python services (about 40 MiB) replaced by the small C program that offers the same power modes.
+power-profiles-daemon
+-tuned-ppd
+-tuned

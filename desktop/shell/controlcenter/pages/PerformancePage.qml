@@ -8,7 +8,30 @@ Page {
 
     title: "Performances"
     detail: "Les réglages de performance ne désactivent jamais une protection."
-    Component.onCompleted: Battery.probeProfiles()
+    Component.onCompleted: {
+        Battery.probeProfiles();
+        loadEditions();
+    }
+
+    property var editions: []
+    readonly property bool lite: editions.some(e => e.id === "lite" && e.active)
+    readonly property bool liteAdvised: editions.some(e => e.id === "lite" && e.advised)
+
+    function loadEditions(): void {
+        Cli.noctis(["edition", "list"], result => editions = result.ok && result.data ? result.data.editions || [] : [], { silent: true });
+    }
+
+    function changeEdition(id: string): void {
+        Cli.noctis(["edition", "apply", id], result => {
+            loadEditions();
+            Battery.probeProfiles();
+            Profiles.refresh();
+            if (!result.ok)
+                return;
+            const warnings = result.data.warnings || [];
+            Toasts.info("Édition " + (id === "lite" ? "Lite" : "Standard"), warnings.length ? warnings.join("\n") : result.data.reboot_required ? "Active. Redémarre quand tu veux pour le réglage de la mémoire compressée." : "Active.");
+        }, { key: "edition-apply", title: "Édition non changée" });
+    }
 
     Monitor {
         topics: ["cpu", "mem", "gpu", "temp", "freq"]
@@ -88,7 +111,7 @@ Page {
 
         SettingRow {
             title: Battery.profilesAvailable ? "Équilibre entre vitesse et énergie" : "Non disponible"
-            detail: Battery.profilesAvailable ? "Géré par tuned, sans redémarrage." : "Le service tuned-ppd n'est pas actif sur cette machine."
+            detail: Battery.profilesAvailable ? "Appliqué tout de suite, sans redémarrage." : "Le service des modes d'alimentation n'est pas actif sur cette machine."
 
             Segmented {
                 anchors.verticalCenter: parent.verticalCenter
@@ -96,6 +119,22 @@ Page {
                 options: Battery.profiles
                 value: Battery.profile
                 onChosen: id => Battery.setProfile(id)
+            }
+        }
+    }
+
+    Group {
+        title: "Édition"
+        visible: root.editions.length > 0
+
+        SettingRow {
+            title: root.lite ? "Lite" : "Standard"
+            detail: root.lite ? "Services légers et mémoire mieux compressée. Mêmes outils, même sécurité." : root.liteAdvised ? "Cet ordinateur a peu de mémoire : l'édition Lite est conseillée. Rien n'est désinstallé." : "Tous les effets et réglages d'origine. L'édition Lite vise les ordinateurs d'environ 4 Go."
+
+            Btn {
+                text: root.lite ? "Revenir à Standard" : "Passer à Lite"
+                busy: Cli.isBusy("edition-apply")
+                onClicked: root.changeEdition(root.lite ? "standard" : "lite")
             }
         }
     }

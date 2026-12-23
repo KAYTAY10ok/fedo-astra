@@ -10,6 +10,7 @@ desktop/skel | /etc/skel | 0644
 profiles/graphics | /usr/share/noctis/profiles/graphics | 0644
 profiles/security | /usr/share/noctis/profiles/security | 0644
 modules | /usr/share/noctis/modules | 0644
+editions | /usr/share/noctis/editions | 0644
 boot/grub/noctis | /usr/share/noctis/grub | 0644
 boot/plymouth | /usr/share/plymouth/themes | 0644
 login/sddm/noctis | /usr/share/sddm/themes/noctis | 0644

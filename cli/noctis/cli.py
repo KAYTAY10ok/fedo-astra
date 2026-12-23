@@ -111,9 +111,9 @@ def _draw(profile, document):
 # Summary --------------------------------------------------------------------------------------
 
 def status(_):
-    from . import security, state, theme, update
+    from . import edition, security, state, theme, update
     updates = update.cached()
-    document = {"profile": state.current_profile(), "scheme": theme.current()["scheme"], "security": security.state(),
+    document = {"edition": edition.current(), "profile": state.current_profile(), "scheme": theme.current()["scheme"], "security": security.state(),
                 "updates": {"available": updates["available"], "security": updates["security"], "last_check": updates["last_check"]},
                 "version": __version__}
     live = document["security"]
@@ -121,6 +121,7 @@ def status(_):
     pending = "jamais recherchées (noctis update check)" if updates["available"] is None else \
         f"{updates['available']} disponibles, dont {updates['security']} de sécurité"
     return document, _table([
+        ("Édition", document["edition"]),
         ("Profil graphique", document["profile"]),
         ("Sécurité", security.name_of(live["profile"])),
         ("SELinux", _SELINUX.get(live.get("selinux"), "inconnu")),
@@ -513,6 +514,40 @@ def theme_reset(_):
         theme.forget_applied()
     result, _ = _change("theme reset", edit, show=False)
     return _theme_answer(result["warnings"], "Couleurs, icônes et polices du profil rétablies.")
+
+
+# Editions -------------------------------------------------------------------------------------
+
+def edition_list(_):
+    from . import edition
+    rows = edition.listing()
+    return {"editions": rows, "current": edition.current(), "advised": edition.advised()}, _table(
+        [("*" if row["active"] else " ", row["id"], row["description"], "conseillée ici" if row["advised"] else "") for row in rows])
+
+
+def edition_current(_):
+    from . import edition
+    document = edition.definition(edition.current())
+    return {"id": document["id"], "name": document["name"], "advised": edition.advised()}, f"{document['id']} ({document['name']})"
+
+
+def edition_apply(arguments):
+    from . import edition, state
+    answer = edition.apply_system(arguments.id)
+    warnings = list(answer.get("warnings") or [])
+    # The profile belongs to the account: root has none, the owner applies it from the session.
+    if os.geteuid() != 0:
+        try:
+            result, _ = _change(f"edition apply {arguments.id}", lambda document: edition.follow(document, arguments.id))
+            warnings += result["warnings"]
+        except NoctisError as error:
+            warnings.append(error.message)
+    document = {"id": arguments.id, "previous": answer.get("previous"), "profile": state.current_profile() if os.geteuid() != 0 else None,
+                "reboot_required": bool(answer.get("reboot_required")), "warnings": warnings}
+    text = f"Édition « {edition.definition(arguments.id)['name']} » appliquée."
+    if document["reboot_required"]:
+        text += "\nRedémarrez quand vous voulez : la mémoire compressée change de réglage au démarrage."
+    return document, _with_warnings(text, document)
 
 
 # Boot and branding ----------------------------------------------------------------------------
@@ -956,6 +991,11 @@ def build():
     entry.add_argument("--ui", metavar="POLICE", help="famille installée, ou auto")
     entry.add_argument("--mono", metavar="POLICE", help="famille installée, ou auto")
     add("reset", "revenir aux couleurs du profil", theme_reset)
+
+    add = group("edition", "édition complète ou légère")
+    add("list", "lister les éditions", edition_list)
+    add("current", "édition active", edition_current)
+    add("apply", "changer d'édition", edition_apply).add_argument("id", choices=("standard", "lite"))
 
     add = group("boot", "démarrage de la machine")
     add("mode", "animation ou démarrage rapide", boot_mode).add_argument("mode", choices=("cinematic", "performance"))

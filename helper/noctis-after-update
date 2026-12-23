@@ -16,6 +16,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, "/usr/libexec/noctis")
 
 import noctis_branding as branding  # noqa: E402
+import noctis_edition as edition  # noqa: E402
 import noctis_helper as core  # noqa: E402
 import noctis_system as system  # noqa: E402
 
@@ -104,6 +105,7 @@ def boot_image(previous):
 
 def remove():
     """The last package leaves: Fedora's own defaults take over."""
+    edition.forget()
     if core.tool("systemctl"):
         core.run(["systemctl", "--no-reload", "disable", "--now", *UNITS], check=False, timeout=60)
     if core.output(["firewall-offline-cmd", "--get-default-zone"]).startswith("noctis"):

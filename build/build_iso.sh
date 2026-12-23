@@ -36,6 +36,7 @@ umount "$WORK/stage2"; umount "$WORK/base"
 
 python3 "$TOP/build/build_payload.py" "$WORK/noctis"
 cp "$TOP"/packages/*.list "$WORK/noctis/packages/"
+cp -r "$TOP/packages/editions" "$WORK/noctis/packages/"
 if [[ -n "$REPO" ]]; then
   [[ -f "$REPO/repodata/repomd.xml" ]] || { echo "no repository in $REPO" >&2; exit 1; }
   mkdir "$WORK/noctis/repo"
