@@ -1,0 +1,145 @@
+#!/usr/bin/python3 -I
+"""Run by the noctis package once its files are in place, and before its final removal (--remove).
+
+RPM only copies files. This program brings the rest up to date: the two files that belong to Fedora
+packages, the owner's name and logo, the GRUB menu and the initramfs. It never fails the transaction:
+a step that does not succeed is reported, recorded for "noctis doctor", and leaves the machine as it was.
+
+No lock is taken: "noctis update apply" already holds it while DNF runs, and RPM has its own.
+"""
+import hashlib
+import json
+import sys
+import time
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, "/usr/libexec/noctis")
+
+import noctis_branding as branding  # noqa: E402
+import noctis_helper as core  # noqa: E402
+import noctis_system as system  # noqa: E402
+
+BEFORE = "/run/noctis-before-update"
+STATE = "/var/lib/noctis"
+OVERRIDES = "/usr/share/noctis/overrides"
+PLYMOUTH = "/usr/share/plymouth/themes/"
+DRACUT = "/usr/lib/dracut/dracut.conf.d/50-noctis-plymouth.conf"
+GRUB_SCRIPT = "/etc/grub.d/42_noctis"
+UNITS = ("noctis-security.service", "noctis-security-late.service", "noctis-killswitch.path")
+
+
+def digest(target):
+    try:
+        return hashlib.sha256(target.read_bytes()).hexdigest()
+    except OSError:
+        return None
+
+
+def digests(absolute):
+    """{absolute path: SHA-256} of a file or of everything below a directory."""
+    top = core.path(absolute)
+    items = [top] if top.is_file() else sorted(item for item in top.rglob("*") if item.is_file()) if top.is_dir() else []
+    return {str(item)[len(core.ROOT):]: digest(item) for item in items}
+
+
+def before():
+    rows = (line.split(maxsplit=1) for line in core.read_text(core.path(BEFORE)).splitlines())
+    return {row[1]: row[0] for row in rows if len(row) == 2}
+
+
+def changed(previous, absolute):
+    """Is this file or directory different from what the machine had before the transaction?"""
+    old = {name: value for name, value in previous.items() if name == absolute or name.startswith(absolute.rstrip("/") + "/")}
+    return old != digests(absolute)
+
+
+def overrides():
+    """Put the Noctis version of two Fedora configuration files in place, unless the owner changed them."""
+    record = core.path(f"{STATE}/overrides.json")
+    try:
+        applied = json.loads(core.read_text(record, "{}"))
+    except ValueError:
+        applied = {}
+    kept, top = [], core.path(OVERRIDES)
+    for source in sorted(item for item in top.rglob("*") if item.is_file()):
+        name = "/" + str(source.relative_to(top))
+        target, wanted = core.path(name), digest(source)
+        present = digest(target)
+        if present in (None, applied.get(name)) and present != wanted:
+            core.atomic_write(target, source.read_bytes())
+            present = wanted
+        if present == wanted:
+            applied[name] = wanted
+        else:
+            kept.append(name)
+    core.atomic_write(record, json.dumps(applied, indent=1) + "\n")
+    if kept:
+        core.progress(f"Conservés tels que vous les avez réglés : {', '.join(kept)}")
+
+
+def boot_animation():
+    """The package has just put the original name and logo back: draw those of the owner again."""
+    brand = branding.Brand()
+    shipped = core.read_conf(core.path(branding.SHIPPED_CONF)).get("NAME") or "Noctis"
+    if brand.name != shipped or brand.logo != branding.SHIPPED_LOGO:
+        branding.apply_plymouth(brand, brand.drawing())
+
+
+def boot_menu(previous):
+    if core.path(f"{branding.GRUB_THEME}/theme.txt").is_file() and changed(previous, branding.GRUB_SOURCE):
+        core.progress("Mise à jour de l'apparence du menu de démarrage…")
+        brand = branding.Brand()
+        branding.apply_grub(brand, brand.drawing())
+    if core.path(system.GRUB_CFG).is_file() and changed(previous, GRUB_SCRIPT):
+        core.progress("Mise à jour du menu de démarrage…")
+        system.update_grub({})
+
+
+def boot_image(previous):
+    theme = system.plymouth_theme()
+    if theme in branding.PLYMOUTH_THEMES and (changed(previous, PLYMOUTH + theme) or changed(previous, DRACUT)):
+        core.progress("Mise à jour de l'image de démarrage…")
+        system.rebuild_initramfs(theme)
+
+
+def remove():
+    """The last package leaves: Fedora's own defaults take over."""
+    if core.tool("systemctl"):
+        core.run(["systemctl", "--no-reload", "disable", "--now", *UNITS], check=False, timeout=60)
+    if core.output(["firewall-offline-cmd", "--get-default-zone"]).startswith("noctis"):
+        core.run(["firewall-offline-cmd", "--set-default-zone=FedoraWorkstation"], check=False)
+    if system.plymouth_theme() in branding.PLYMOUTH_THEMES:
+        core.run(["plymouth-set-default-theme", "bgrt"], check=False)
+
+
+def attempt(name, function, failed):
+    try:
+        function()
+    except Exception as error:  # noqa: BLE001 - nothing may interrupt an RPM transaction
+        message = str(error) if isinstance(error, core.HelperError) else f"{type(error).__name__} : {error}"
+        core.progress(f"Étape non terminée ({name}) : {message}")
+        core.log(f"after update, {name}: {message}")
+        failed.append({"step": name, "error": message})
+
+
+def main(arguments):
+    failed = []
+    if arguments == ["--remove"]:
+        attempt("retrait", remove, failed)
+        return 0
+    if not any(core.path(f"{STATE}/{name}").exists() for name in ("install-report.json", "install-done")):
+        core.progress("Noctis n'a pas été installé sur cette machine par son installateur : seuls les fichiers sont copiés.")
+        return 0
+    attempt("fichiers de Fedora", overrides, failed)
+    previous = before()
+    attempt("animation de démarrage", boot_animation, failed)
+    attempt("menu de démarrage", lambda: boot_menu(previous), failed)
+    attempt("image de démarrage", lambda: boot_image(previous), failed)
+    core.path(BEFORE).unlink(missing_ok=True)
+    report = {"date": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "failed": failed}
+    attempt("rapport", lambda: core.atomic_write(core.path(f"{STATE}/after-update.json"), json.dumps(report, ensure_ascii=False) + "\n"), failed)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

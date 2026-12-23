@@ -1,0 +1,11 @@
+# Updates of the desktop itself. Every package is signed; the key is installed with the system.
+[noctis]
+name=Noctis
+baseurl=https://kaytay10ok.github.io/fedo-astra/fedora-$releasever/
+type=rpm-md
+enabled=1
+gpgcheck=1
+gpgkey=file:///usr/share/noctis/keys/noctis-packages.asc
+repo_gpgcheck=0
+skip_if_unavailable=True
+includepkgs=noctis

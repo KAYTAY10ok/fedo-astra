@@ -219,6 +219,12 @@ def _trust():
     return trusted_key_ids(fingerprints), pinned
 
 
+def _built_here():
+    """True when the noctis package is the one packaging/install.sh built on this machine (checksum kept by root)."""
+    expected = _read("/var/lib/noctis/local-package")
+    return bool(expected) and util.run(["rpm", "-q", "--qf", r"%{SHA256HEADER}\n", "noctis"], timeout=20).stdout.strip() == expected
+
+
 def check_signatures():
     trusted, pinned = _trust()
     if not trusted:
@@ -228,6 +234,8 @@ def check_signatures():
         return "unknown", "La base des paquets n'a pas pu être lue", "sudo rpm --rebuilddb"
     total = sum(1 for line in result.stdout.splitlines() if not line.startswith("gpg-pubkey\t"))
     unsigned, unknown = untrusted_packages(result.stdout, trusted)
+    here = any(name == "noctis" for name, _ in unsigned) and _built_here()
+    unsigned = [(name, nvra) for name, nvra in unsigned if not (here and name == "noctis")]
     accepted = [name for name, _ in unsigned if name in pinned]
     unsigned = [nvra for name, nvra in unsigned if name not in pinned]
     foreign = [f"{nvra} (clé {key})" for key, rows in unknown.items() for _, nvra in rows]
@@ -236,6 +244,7 @@ def check_signatures():
     if foreign:
         return "warn", f"{len(foreign)} paquets signés par une clé inconnue de Noctis : {_names(foreign, 4)}", "Vérifiez que vous avez ajouté ce dépôt vous-même : rpmkeys --list"
     extra = f" ; {_names(accepted)} : non signé par son éditeur, contrôlé par somme SHA-256" if accepted else ""
+    extra += " ; noctis : construit sur cet ordinateur" if here else ""
     return "ok", f"{total} paquets, tous signés par une clé approuvée{extra}", ""
 
 
@@ -275,6 +284,10 @@ def check_snapshots():
 
 
 def check_install_report():
+    after = util.read_json(paths.system("/var/lib/noctis/after-update.json"), {})
+    unfinished = [item.get("step", "?") for item in (after.get("failed") if isinstance(after, dict) else None) or []]
+    if unfinished:
+        return "warn", f"Dernière mise à jour de Noctis incomplète : {_names(unfinished)}", "Détails : /var/lib/noctis/after-update.json"
     document = util.read_json(paths.system("/var/lib/noctis/install-report.json"))
     if document is None:
         return "unknown", "Pas de rapport d'installation sur cette machine", ""
