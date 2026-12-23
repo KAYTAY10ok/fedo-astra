@@ -129,7 +129,7 @@ Page {
 
         SettingRow {
             title: root.lite ? "Lite" : "Standard"
-            detail: root.lite ? "Services légers et mémoire mieux compressée. Mêmes outils, même sécurité." : root.liteAdvised ? "Cet ordinateur a peu de mémoire : l'édition Lite est conseillée. Rien n'est désinstallé." : "Tous les effets et réglages d'origine. L'édition Lite vise les ordinateurs d'environ 4 Go."
+            detail: root.lite ? "Services légers et mémoire mieux compressée. Mêmes outils, même sécurité." : root.liteAdvised ? "Cet ordinateur a peu de mémoire : l'édition Lite est conseillée. Tes logiciels restent installés." : "Tous les effets et réglages d'origine. L'édition Lite vise les ordinateurs d'environ 4 Go."
 
             Btn {
                 text: root.lite ? "Revenir à Standard" : "Passer à Lite"

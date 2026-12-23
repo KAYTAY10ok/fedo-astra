@@ -275,6 +275,7 @@ Chaque valeur vient d'un seul passage. Mémoire « utilisée » : 724 Mio en Sta
 | Standard → Lite → Standard → Lite avec de vrais paquets (`dnf swap`, signatures vérifiées) | Services et fichiers corrects à chaque étape |
 | Même commande sans Internet | L'ancien service reste actif, un avertissement l'explique |
 | Refus SELinux pendant la session Lite | aucun |
+| Réglages → Performances, à la souris : « Revenir à Standard », mot de passe, sans Internet | Édition changée, les modes d'alimentation répondent toujours, Lite conseillée |
 | Dépôt hors ligne de l'image, reconstruit en entier | 2569 paquets signés, Standard et Lite installables sans Internet |
 
 Deux erreurs corrigées grâce à ces mesures : `zram-generator` ignore les liens symboliques, donc `zstd` n'était pas appliqué ;
