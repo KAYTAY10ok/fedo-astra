@@ -252,3 +252,32 @@ complète** : pas de SELinux actif, pas de Btrfs, pas de session graphique, pas 
 Entre la première image et cette version, aucun fichier de démarrage n'a changé : la première mise à jour du portable ne touche
 ni GRUB ni l'image de démarrage. La régénération du menu GRUB n'est testée qu'avec un GRUB simulé. Reste à vérifier : le portable,
 les étiquettes SELinux après la mise à jour, la publication sur GitHub Pages.
+
+## 13. Édition Lite (23 décembre 2026)
+
+Machine virtuelle de 3840 Mio (3644 Mio visibles) et 4 cœurs, entièrement émulée, sans carte graphique : 1689 paquets de
+Fedora 45 et de Noctis, SELinux actif, session Hyprland ouverte automatiquement, sans Internet. Mesures au repos, écran de
+bienvenue fermé. « Mémoire des programmes » est la mémoire anonyme du noyau (`AnonPages`), plus stable que la mémoire
+« utilisée », qui varie de 80 Mio d'un démarrage à l'autre avec les tampons d'affichage.
+
+| Mesure | Standard | Lite |
+| --- | --- | --- |
+| Mémoire des programmes, profil « Ultra Performance » | 331 Mio | 293 Mio |
+| Service des modes d'alimentation | 43 Mio (`tuned`, `tuned-ppd`) | 1,2 Mio (`power-profiles-daemon`) |
+| Firefox avec 8 pages locales : mémoire ajoutée | 1270 Mio | 1149 Mio |
+| Même mémoire rangée dans zram | 264 Mio dans 63 Mio (`lzo-rle`) | 260 Mio dans 41 Mio (`zstd`) |
+
+Chaque valeur vient d'un seul passage. Mémoire « utilisée » : 724 Mio en Standard avec « Ultra Performance ». Les 1,4 à
+1,8 Gio de la section 9 comptaient aussi les terminaux du premier profil et les profils essayés ensuite.
+
+| Vérification | Résultat |
+| --- | --- |
+| Standard → Lite → Standard → Lite avec de vrais paquets (`dnf swap`, signatures vérifiées) | Services et fichiers corrects à chaque étape |
+| Même commande sans Internet | L'ancien service reste actif, un avertissement l'explique |
+| Refus SELinux pendant la session Lite | aucun |
+| Dépôt hors ligne de l'image, reconstruit en entier | 2569 paquets signés, Standard et Lite installables sans Internet |
+
+Deux erreurs corrigées grâce à ces mesures : `zram-generator` ignore les liens symboliques, donc `zstd` n'était pas appliqué ;
+un réglage qui gardait environ 90 Mio toujours libres a été retiré.
+
+Non testé : le portable, l'installation complète depuis une clé avec le choix Lite, l'effet sur la batterie.
