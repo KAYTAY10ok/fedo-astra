@@ -1,0 +1,74 @@
+# Builds and tests the package on every change. On main, signs it and publishes the update repository
+# on GitHub Pages, once the secret NOCTIS_SIGNING_KEY exists (packaging/make-signing-key.sh).
+name: packages
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: packages-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: registry.fedoraproject.org/fedora:45
+    steps:
+      - run: dnf -y install git python3 rpm-build zstd jq diffutils
+      - uses: actions/checkout@v4
+      - run: bash packaging/build_rpm.sh out
+      - run: python3 -B -m unittest discover -s tests/packaging
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package
+          path: out/*.rpm
+          if-no-files-found: error
+  migration:
+    needs: build
+    runs-on: ubuntu-latest
+    container: registry.fedoraproject.org/fedora:45
+    steps:
+      - run: dnf -y install git python3 rpm-build zstd jq diffutils
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: bash tests/packaging/migration.sh --throwaway
+  publish:
+    needs: [build, migration]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    container: registry.fedoraproject.org/fedora:45
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+    steps:
+      - id: key
+        env:
+          NOCTIS_SIGNING_KEY: ${{ secrets.NOCTIS_SIGNING_KEY }}
+        run: |
+          if [ -n "$NOCTIS_SIGNING_KEY" ]; then echo "present=true" >> "$GITHUB_OUTPUT"
+          else echo "::notice::NOCTIS_SIGNING_KEY is not set: nothing is published"; fi
+      - if: steps.key.outputs.present == 'true'
+        run: dnf -y install git tar rpm-sign createrepo_c gnupg2
+      - if: steps.key.outputs.present == 'true'
+        uses: actions/checkout@v4
+      - if: steps.key.outputs.present == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: package
+          path: out
+      - if: steps.key.outputs.present == 'true'
+        env:
+          NOCTIS_SIGNING_KEY: ${{ secrets.NOCTIS_SIGNING_KEY }}
+        run: bash packaging/make_repo.sh out/*.rpm site
+      - if: steps.key.outputs.present == 'true'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - if: steps.key.outputs.present == 'true'
+        uses: actions/deploy-pages@v4

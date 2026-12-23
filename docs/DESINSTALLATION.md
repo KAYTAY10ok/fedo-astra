@@ -26,6 +26,16 @@ sudo firewall-cmd --set-default-zone=FedoraWorkstation
 
 ## Tout retirer
 
+Si Noctis est installé comme paquet (`rpm -q noctis` donne une version, voir [MISES-A-JOUR.md](MISES-A-JOUR.md)) :
+
+```
+sudo dnf remove noctis
+sudo rm -f /etc/fwupd/fwupd.conf /etc/security/faillock.conf
+sudo dnf reinstall -y fwupd pam
+```
+
+Sinon :
+
 ```
 sudo systemctl disable --now noctis-security.service
 sudo firewall-cmd --set-default-zone=FedoraWorkstation

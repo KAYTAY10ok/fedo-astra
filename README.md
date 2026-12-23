@@ -8,6 +8,7 @@ de Fedora.
 | --- | --- |
 | Installer | [docs/INSTALLATION.md](docs/INSTALLATION.md) |
 | Garder Windows à côté | [docs/DOUBLE-DEMARRAGE.md](docs/DOUBLE-DEMARRAGE.md) |
+| Mettre à jour sans réinstaller | [docs/MISES-A-JOUR.md](docs/MISES-A-JOUR.md) |
 | Réparer | [docs/RECUPERATION.md](docs/RECUPERATION.md) |
 | Comprendre les niveaux de sécurité | [security/profils.md](security/profils.md) |
 | Retirer | [docs/DESINSTALLATION.md](docs/DESINSTALLATION.md) |
@@ -34,6 +35,7 @@ de Fedora.
 | `branding/`, `wallpapers/` | Logo, icônes et fonds d'écran originaux, avec leurs générateurs |
 | `packages/` | Listes de paquets |
 | `build/` | Fabrication du dépôt hors ligne et des images |
+| `packaging/` | Paquet RPM, mise à jour d'un ordinateur installé, dépôt signé |
 | `tests/` | Tests automatiques et pilotage des machines virtuelles |
 
 ## Construire l'image

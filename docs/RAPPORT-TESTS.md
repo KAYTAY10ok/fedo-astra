@@ -234,3 +234,21 @@ Six bugs vus sur le portable de test (photos de l'utilisateur), corrigés puis v
 
 Le test de toutes les surfaces du shell passe en profils cinématique et mono, en 1920×1080 et 1366×768, sans
 avertissement QML. Reste à vérifier sur le portable : bordure et atténuation sous Hyprland, rendu réel des polices.
+
+## 12. Mise à jour sans réinstallation (23 décembre 2026)
+
+Conteneurs Fedora 45 avec les vrais `rpm`, `dnf5`, `dracut` et Plymouth. **Ni le portable, ni une machine virtuelle
+complète** : pas de SELinux actif, pas de Btrfs, pas de session graphique, pas de démarrage réel.
+
+| Vérification | Résultat |
+| --- | --- |
+| `tests/packaging/migration.sh` : fichiers de la première image (commit `0fde8bc`), puis paquet construit sur place | Les corrections d'affichage arrivent ; réglages modifiés, fichiers personnels et niveau de sécurité conservés ; archive relue |
+| Même scénario : version suivante par `dnf upgrade` depuis un dépôt signé avec une clé d'essai | Installée, signature vérifiée |
+| Même scénario : paquet signé par une autre clé | Refusé par DNF |
+| Même scénario : `dnf remove noctis` | Fichiers retirés, compte intact |
+| Thème de démarrage modifié, noyau 7.3.10, nom personnalisé | Image de démarrage reconstruite et relue avec `lsinitrd` ; le nom personnalisé est conservé |
+| `tests/packaging/test_packaging.py` | Liste des fichiers, étapes d'après mise à jour, échec d'une étape sans blocage des autres |
+
+Entre la première image et cette version, aucun fichier de démarrage n'a changé : la première mise à jour du portable ne touche
+ni GRUB ni l'image de démarrage. La régénération du menu GRUB n'est testée qu'avec un GRUB simulé. Reste à vérifier : le portable,
+les étiquettes SELinux après la mise à jour, la publication sur GitHub Pages.

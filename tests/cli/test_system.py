@@ -133,6 +133,30 @@ class Doctor(Case):
         self.program("rpm", f"printf '{rows}evil\tevil-1-1.x86_64\tnone\\n'")
         self.assertEqual(self.check("signatures")["status"], "fail")
 
+    def test_the_package_built_on_this_machine(self):
+        """Unsigned, it is accepted only while its checksum is the one packaging/install.sh recorded."""
+        self.keys(FEDORA)
+        self.program("rpm", 'case "$1" in -q) echo abc123 ;; *) printf "noctis\\tnoctis-1-1.noarch\\tnone\\n" ;; esac')
+        self.assertEqual(self.check("signatures")["status"], "fail")
+        record = self.prefix / "var/lib/noctis/local-package"
+        record.parent.mkdir(parents=True, exist_ok=True)
+        record.write_text("another\n")
+        self.assertEqual(self.check("signatures")["status"], "fail")
+        record.write_text("abc123\n")
+        row = self.check("signatures")
+        self.assertEqual(row["status"], "ok")
+        self.assertIn("construit sur cet ordinateur", row["message"])
+
+    def test_an_unfinished_update_is_reported(self):
+        folder = self.prefix / "var/lib/noctis"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "install-report.json").write_text('{"steps": [{"step": "a", "status": "ok"}]}')
+        self.assertEqual(self.check("install-report")["status"], "ok")
+        (folder / "after-update.json").write_text('{"failed": [{"step": "démarrage", "error": "x"}]}')
+        self.assertIn("démarrage", self.check("install-report")["message"])
+        (folder / "after-update.json").write_text('{"failed": []}')
+        self.assertEqual(self.check("install-report")["status"], "ok")
+
     def test_the_key_of_an_installed_module_is_trusted(self):
         self.keys(FEDORA)
         module = {"schema": 1, "id": "essai", "name": "Essai", "kind": "repo+dnf", "packages": ["essai"], "gpg_fingerprint": "A" * 24 + "0123456789ABCDEF",
