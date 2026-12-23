@@ -133,6 +133,7 @@ def main(arguments):
         core.progress("Noctis n'a pas été installé sur cette machine par son installateur : seuls les fichiers sont copiés.")
         return 0
     attempt("fichiers de Fedora", overrides, failed)
+    attempt("édition", edition.refresh, failed)
     previous = before()
     attempt("animation de démarrage", boot_animation, failed)
     attempt("menu de démarrage", lambda: boot_menu(previous), failed)

@@ -1,6 +1,5 @@
 """Editions, privileged part, without touching the machine.    python3 -B -m unittest tests/security/test_edition.py"""
 import contextlib
-import os
 import shutil
 import sys
 from pathlib import Path
@@ -37,26 +36,29 @@ class Edition(Sandbox):
         self.packages -= {arguments[1]}
         self.packages |= {arguments[-1]}
 
-    def links(self):
-        return {name: os.readlink(core.path(name)) for name in edition.FILES if core.path(name).is_symlink()}
+    def files(self):
+        return {name: core.path(name).read_text() for name in edition.FILES if core.path(name).exists()}
+
+    def shipped(self):
+        return {name: core.path(LITE + name).read_text() for name in edition.FILES}
 
     def test_there_and_back(self):
         answer = edition.verb_edition_apply(["lite"])
         self.assertEqual((answer["previous"], answer["warnings"], answer["reboot_required"]), ("standard", [], True))
-        self.assertEqual(self.links(), {name: LITE + name for name in edition.FILES})
+        self.assertEqual(self.files(), self.shipped())
         self.assertEqual((edition.current(), self.packages), ("lite", {"tuned", "power-profiles-daemon"}))
         self.assertIn(["systemctl", "disable", "--now", "tuned.service"], self.calls)
         self.assertIn(["systemctl", "enable", "--now", "power-profiles-daemon.service"], self.calls)
         self.assertFalse(edition.verb_edition_apply(["lite"])["reboot_required"])
         edition.verb_edition_apply(["standard"])
-        self.assertEqual((self.links(), edition.current(), self.packages), ({}, "standard", {"tuned", "tuned-ppd"}))
+        self.assertEqual((self.files(), edition.current(), self.packages), ({}, "standard", {"tuned", "tuned-ppd"}))
         self.assertIn(["systemctl", "enable", "--now", "tuned.service", "tuned-ppd.service"], self.calls)
 
     def test_offline_keeps_the_previous_service(self):
         self.online = False
         answer = edition.verb_edition_apply(["lite"])
         self.assertIn("Internet", answer["warnings"][0])
-        self.assertEqual((edition.current(), len(self.links())), ("lite", 2))
+        self.assertEqual((edition.current(), len(self.files())), ("lite", 3))
         self.assertFalse([call for call in self.calls if call[0] == "systemctl"], "the power modes must keep working")
 
     def test_files_of_the_owner_are_kept(self):
@@ -69,12 +71,25 @@ class Edition(Sandbox):
     def test_swap_on_a_disk(self):
         self.file("/proc/swaps", "Filename Type Size Used Priority\n/dev/zram0 partition 1 0 100\n/dev/nvme0n1p3 partition 1 0 -2\n")
         self.assertIn("disque", edition.verb_edition_apply(["lite"])["warnings"][0])
-        self.assertEqual(self.links(), {})
+        self.assertEqual(list(self.files()), [edition.FIREFOX], "only the memory settings depend on zram")
 
-    def test_removal_leaves_no_dangling_link(self):
+    def test_removal_takes_the_files_away(self):
         edition.verb_edition_apply(["lite"])
         edition.forget()
-        self.assertEqual(self.links(), {})
+        self.assertEqual(self.files(), {})
+
+    def test_a_package_update_refreshes_the_files(self):
+        edition.refresh()
+        self.assertEqual(self.files(), {}, "no edition was ever chosen")
+        edition.verb_edition_apply(["lite"])
+        source = core.path(LITE + edition.SYSCTL)
+        source.write_text("vm.swappiness = 150\n")
+        mine = core.path(edition.FIREFOX)
+        mine.write_text("// mine\n")
+        edition.refresh()
+        self.assertEqual((core.path(edition.SYSCTL).read_text(), mine.read_text()), ("vm.swappiness = 150\n", "// mine\n"))
+        edition.forget()
+        self.assertEqual(self.files(), {edition.FIREFOX: "// mine\n"})
 
     def test_not_started_in_the_installer(self):
         shutil.rmtree(self.root / "run/systemd")

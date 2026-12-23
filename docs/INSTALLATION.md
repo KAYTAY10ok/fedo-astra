@@ -21,14 +21,15 @@ Les deux se lancent de la même façon. L'assistant dit laquelle tu utilises et 
 4. Choisis « Installer Noctis ». « Vérifier la clé » échoue à tort dès que Windows a vu la clé : il déplace la copie de
    secours de la table des partitions, sans toucher au reste. Pour contrôler la clé, compare-la à l'image.
 
-Avec 4 Go de mémoire, l'assistant présélectionne « Ultra Performance » et aucun groupe de logiciels. Tout reste modifiable.
+Avec 4 Go de mémoire, l'assistant conseille l'édition Lite ([EDITIONS.md](EDITIONS.md)), « Ultra Performance » et aucun groupe de
+logiciels. Tout reste modifiable.
 
 Le démarrage sécurisé (Secure Boot) peut rester activé : le chargeur et le noyau sont ceux de Fedora, signés.
 
 ## Ce que demande l'assistant
 
 Langue, clavier (avec essai), mode d'installation, source des logiciels, disque, chiffrement, compte, fuseau horaire,
-apparence, profil de sécurité, type de démarrage, groupes de logiciels, puis un récapitulatif.
+édition, apparence, profil de sécurité, type de démarrage, groupes de logiciels, puis un récapitulatif.
 
 **Rien n'est écrit sur un disque avant la dernière étape.** Il faut y taper une phrase qui contient le nom du disque :
 

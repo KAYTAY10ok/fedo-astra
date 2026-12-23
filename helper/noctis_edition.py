@@ -5,7 +5,8 @@ module only places the files listed in FILES and exchanges the service of the po
 here touches the security settings, and going back to "standard" undoes everything.
 """
 
-import os
+import hashlib
+import json
 
 import noctis_helper as core
 import noctis_system as system
@@ -15,8 +16,10 @@ EDITIONS = ("standard", "lite")
 SHARE = "/usr/share/noctis/editions"
 CONF = "/etc/noctis/edition.conf"
 SYSCTL = "/etc/sysctl.d/70-noctis-edition.conf"
-# The only files an edition may place. They are links: a package update changes their content.
-FILES = (SYSCTL, "/etc/systemd/zram-generator.conf.d/70-noctis-edition.conf")
+RECORD = "/var/lib/noctis/edition-files.json"
+# The only files an edition may place.
+FIREFOX = "/etc/firefox/defaults/pref/noctis-edition.js"
+FILES = (SYSCTL, "/etc/systemd/zram-generator.conf.d/70-noctis-edition.conf", FIREFOX)
 # service -> (package, units). Both packages offer the same D-Bus interface and exclude each other.
 POWER = {
     "tuned": ("tuned-ppd", ("tuned.service", "tuned-ppd.service")),
@@ -42,24 +45,47 @@ def swap_on_disk():
     return any(row.strip() and not row.startswith("/dev/zram") for row in rows)
 
 
+def digest(target):
+    try:
+        return hashlib.sha256(target.read_bytes()).hexdigest()
+    except OSError:
+        return None
+
+
+def placed():
+    """{path: SHA-256} of the files put in place by an edition."""
+    record = core.read_json(core.path(RECORD))
+    return {name: value for name, value in record.items() if name in FILES} if isinstance(record, dict) else {}
+
+
 def place_files(identifier, skip=()):
-    """Link the files of this edition, remove the links of another one. A file written by the owner
-    under the same name is theirs: it is kept and reported."""
-    kept = []
+    """Copy the files of this edition, remove those of another one. A file that the owner wrote or
+    changed is theirs: it is kept and reported. Copies, because zram-generator ignores links."""
+    kept, record = [], placed()
     for name in FILES:
-        target, source = core.path(name), f"{SHARE}/{identifier}/files{name}"
-        if target.exists() and not target.is_symlink():
+        target, source = core.path(name), core.path(f"{SHARE}/{identifier}/files{name}")
+        present = digest(target)
+        if present is not None and present != record.get(name):
             kept.append(name)
-            continue
-        if name not in skip and core.path(source).is_file():
-            if target.is_symlink() and os.readlink(target) == source:
-                continue
-            core.ensure_directory(target.parent)
-            target.unlink(missing_ok=True)
-            target.symlink_to(source)
+            record.pop(name, None)
+        elif name not in skip and source.is_file():
+            record[name] = digest(source)
+            if present != record[name]:
+                core.atomic_write(target, source.read_bytes())
         else:
             target.unlink(missing_ok=True)
+            record.pop(name, None)
+    core.atomic_write(core.path(RECORD), json.dumps(record, indent=1) + "\n")
     return kept
+
+
+def unsuitable():
+    return [name for name in FILES if name != FIREFOX] if swap_on_disk() else []
+
+
+def label():
+    if core.tool("restorecon"):
+        run(["restorecon", "-F", CONF, *FILES], check=False)
 
 
 def installed(package):
@@ -98,26 +124,31 @@ def verb_edition_apply(args):
     # False in the installer, where the target system is not running.
     live = core.path("/run/systemd/system").is_dir()
     with system.exclusive():
-        skip = FILES if swap_on_disk() else ()
+        skip = unsuitable()
         warnings = [f"Conservé tel que vous l'avez écrit : {name}" for name in place_files(identifier, skip)]
         if skip and core.path(f"{SHARE}/{identifier}/files").is_dir():
             warnings.append("Cet ordinateur a un espace d'échange sur disque : les réglages de mémoire, prévus pour zram, ne sont pas posés.")
-        if live and core.path(SYSCTL).is_symlink():
+        if live and SYSCTL in placed():
             run(["sysctl", "-q", "-p", SYSCTL], check=False)
         core.atomic_write(core.path(CONF), f"# Written by \"noctis edition apply\".\nEDITION={identifier}\n")
         problem = set_power_service(wanted["power_service"], live)
         if problem:
             warnings.append(problem)
-        if core.tool("restorecon"):
-            run(["restorecon", "-F", CONF, *FILES], check=False)
+        label()
     log(f"edition {before} -> {identifier}, {len(warnings)} warning(s)")
     return {"edition": identifier, "previous": before, "warnings": warnings, "reboot_required": before != identifier}
 
 
-def forget():
-    """The package leaves for good: no link may keep pointing at files that disappear."""
-    for name in FILES:
-        target = core.path(name)
-        if target.is_symlink() and os.readlink(target).startswith(SHARE + "/"):
-            target.unlink()
+def refresh():
+    """After a package update: new content for the files of the active edition."""
+    if core.path(CONF).is_file():
+        place_files(current(), unsuitable())
+        label()
 
+
+def forget():
+    """The package leaves for good, so do its files."""
+    for name, value in placed().items():
+        if digest(core.path(name)) == value:
+            core.path(name).unlink()
+    core.path(RECORD).unlink(missing_ok=True)
