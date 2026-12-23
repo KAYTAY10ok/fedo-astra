@@ -49,7 +49,8 @@ check "obsolete file removed" absent /usr/share/noctis/gone.txt
 check "obsolete but changed file kept" test -e /usr/share/noctis/kept.txt
 check "file of pam still Noctis's" grep -qx 'deny = 8' /etc/security/faillock.conf
 check "no step failed" jq -e '.failed == []' /var/lib/noctis/after-update.json
-check "every file belongs to a package" bash -c "cut -f1 /usr/share/noctis/payload.manifest | xargs -d '\n' rpm -qf --qf '%{NAME}\n' > /dev/null"
+check "files of other packages survive, even without them" test -e /etc/fwupd/fwupd.conf
+check "every file belongs to the package" bash -c "cut -f1 /usr/share/noctis/payload.manifest | grep -vxE '/etc/(fwupd/fwupd|security/faillock)\.conf' | xargs -d '\n' rpm -qf --qf '%{NAME}\n' > /dev/null"
 archive=(/var/lib/noctis/backups/avant-paquet-*.tar.gz)
 mkdir /var/tmp/restored && tar -xzf "${archive[0]}" -C /var/tmp/restored
 check "backup holds the old page" same "/var/tmp/restored$page" /var/tmp/first/desktop/shell/controlcenter/pages/LayoutPage.qml

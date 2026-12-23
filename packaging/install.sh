@@ -87,7 +87,8 @@ root dnf -y --setopt=localpkg_gpgcheck=0 install "$PACKAGE"
 if [[ -z "$current" ]]; then
   # Files of the installer that no longer exist in Noctis, only when nobody changed them.
   while IFS=$'\t' read -r path _ hash; do
-    [[ -f "$path" ]] || continue
+    # The files of Fedora packages that Noctis replaces are kept even when that package is absent.
+    [[ -f "$path" && ! -e "/usr/share/noctis/overrides$path" ]] || continue
     if grep -qxF -- "$path" "$WORK/new.paths" || rpm -qf "$path" > /dev/null 2>&1; then continue; fi
     [[ "$(root sha256sum "$path" | cut -d' ' -f1)" == "$hash" ]] || continue
     root rm -f -- "$path" && echo "retiré, ne sert plus : $path"
